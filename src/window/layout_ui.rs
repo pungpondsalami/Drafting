@@ -1,6 +1,6 @@
 //! แท็บ Layout (paper space): กระดาษ + Viewport หลายอันที่มองเข้าไปใน model ของอีกแท็บ
 //! ตรรกะล้วนอยู่ใน crate::layout (มีเทสต์); ไฟล์นี้เป็นส่วน GTK
-use super::{CLIPBOARD, DraftingWindow, PAPERS, PX_MM, dxf_to_elements, engine_to_dxf_bytes, print_prepare};
+use super::{CLIPBOARD, DraftingWindow, PAPERS, PX_MM, print_prepare};
 use crate::engine::{ClipItem, ElementData, Point, RenderCommand, clip_bounds};
 use crate::layout::{
     LayoutSpec, MIN_VP, PaperItem, PaperView, STD_SCALES, Viewport, scale_index, scale_label, step_scale,
@@ -1707,92 +1707,6 @@ impl DraftingWindow {
         true
     }
 }
-
-/// เขียนของบนกระดาษลง paper space ของ layout ใน DXF
-/// (ใช้ตัวแปลงเดียวกับโมเดล: แปลงผ่าน Engine ชั่วคราว แล้วย้ายเอนทิตีเข้า layout)
-pub(super) fn write_paper_items(doc: &mut acadrust::CadDocument, specs: &[LayoutSpec]) -> Result<(), String> {
-    for sp in specs {
-        if sp.items.is_empty() {
-            continue;
-        }
-        let mut e = crate::engine::Engine::new();
-        let clips: Vec<ClipItem> = sp.items.iter().map(|p| p.item.clone()).collect();
-        e.paste_items(&clips, 0.0, 0.0);
-        let bytes = engine_to_dxf_bytes(&e)?;
-        let tmp = acadrust::DxfReader::from_reader(std::io::Cursor::new(bytes))
-            .and_then(|r| r.read())
-            .map_err(|e| e.to_string())?;
-        for l in tmp.layers.iter() {
-            if !doc.layers.contains(&l.name) {
-                let _ = doc.layers.add(l.clone());
-            }
-        }
-        for lt in tmp.line_types.iter() {
-            if !doc.line_types.contains(&lt.name) {
-                let _ = doc.line_types.add(lt.clone());
-            }
-        }
-        for ent in tmp.entities() {
-            let mut en = ent.clone();
-            en.common_mut().handle = acadrust::Handle::NULL;
-            en.common_mut().owner_handle = acadrust::Handle::NULL;
-            doc.add_entity_to_layout(en, &sp.name).map_err(|e| e.to_string())?;
-        }
-    }
-    Ok(())
-}
-
-/// อ่านของบนกระดาษ (เท่าที่โปรแกรมรองรับ) จาก paper space ของแต่ละ layout
-pub(super) fn read_paper_items(doc: &acadrust::CadDocument, specs: &mut [LayoutSpec]) {
-    use acadrust::objects::ObjectType;
-    use acadrust::{CadDocument, EntityType, Handle};
-    for sp in specs.iter_mut() {
-        let Some(br) = doc.objects.values().find_map(|o| match o {
-            ObjectType::Layout(l) if l.name == sp.name => Some(l.block_record),
-            _ => None,
-        }) else {
-            continue;
-        };
-        let mut tmp = CadDocument::new();
-        for l in doc.layers.iter() {
-            if !tmp.layers.contains(&l.name) {
-                let _ = tmp.layers.add(l.clone());
-            } else if let Some(t) = tmp.layers.get_mut(&l.name) {
-                t.color = l.color.clone();
-            }
-        }
-        for lt in doc.line_types.iter() {
-            if !tmp.line_types.contains(&lt.name) {
-                let _ = tmp.line_types.add(lt.clone());
-            }
-        }
-        let mut n = 0usize;
-        for e in doc.entities() {
-            if matches!(e, EntityType::Viewport(_)) || e.common().owner_handle != br {
-                continue;
-            }
-            let mut en = e.clone();
-            en.common_mut().handle = Handle::NULL;
-            en.common_mut().owner_handle = Handle::NULL;
-            if tmp.add_entity(en).is_ok() {
-                n += 1;
-            }
-        }
-        if n == 0 {
-            continue;
-        }
-        let imp = dxf_to_elements(&tmp);
-        for (i, (data, li, color, style)) in imp.items.into_iter().enumerate() {
-            let layer = imp
-                .layers
-                .get(li)
-                .cloned()
-                .unwrap_or_else(|| crate::engine::Layer::new("0", (255, 255, 255)));
-            sp.items.push(PaperItem { group: i as u32 + 1, item: ClipItem { layer, color, style, data } });
-        }
-    }
-}
-
 
 /// จับมุมขวาล่างของชุดที่เลือกอยู่ได้ไหม (px, py = พิกัดกระดาษ แกน y ลง)
 fn scale_handle(tb: &LayoutTab, px: f64, py: f64) -> Option<Drag> {
