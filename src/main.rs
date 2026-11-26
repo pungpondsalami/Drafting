@@ -21,14 +21,10 @@
 mod application;
 mod config;
 mod window;
-mod engine;
-mod spatial;
 mod renderer;
-mod blocks;
-mod linestyle;
-mod text;
-mod layout;
-mod hatch;
+
+// core แยกเป็น crate drafting-core แล้ว; re-export ไว้ให้ `crate::engine` ฯลฯ ยังใช้ได้เหมือนเดิม
+pub use drafting_core::{blocks, engine, hatch, layout, linestyle, spatial, text};
 
 use self::application::DraftingApplication;
 use self::window::DraftingWindow;

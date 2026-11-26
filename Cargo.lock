@@ -140,10 +140,18 @@ name = "drafting"
 version = "0.1.0"
 dependencies = [
  "acadrust",
+ "drafting-core",
  "glib-build-tools",
  "gtk4",
  "libadwaita",
  "pangocairo",
+]
+
+[[package]]
+name = "drafting-core"
+version = "0.1.0"
+dependencies = [
+ "acadrust",
 ]
 
 [[package]]
