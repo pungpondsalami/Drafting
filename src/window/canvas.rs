@@ -54,6 +54,8 @@ impl DraftingWindow {
                         d.camera.zoom_out_at(mx, my);
                     }
                 }
+                // redraw: touchpad pan ตั้ง offset ตรง ๆ tick ไม่เห็นว่าเปลี่ยน — สั่งวาดเอง
+                page.child().queue_draw();
                 glib::Propagation::Stop
             }
         ));
@@ -186,6 +188,8 @@ impl DraftingWindow {
                     cam.target_offset.0 = sx - wx * cam.target_scale;
                     cam.target_offset.1 = sy + wy * cam.target_scale;
                 }
+                // redraw: touchpad pinch
+                page.child().queue_draw();
             }
         ));
         canvas.add_controller(pinch);
