@@ -1,7 +1,7 @@
 //! engine: สถานะของแบบหนึ่งไฟล์ (Engine) และทุกอย่างที่แก้ไขมัน
 //!
 //! ชนิดข้อมูลแยกอยู่ใน element/tools/camera/render/dimension;
-//! เมธอดของ Engine แยกตามหน้าที่ใน selection/edit/transform/... 
+//! เมธอดของ Engine แยกตามหน้าที่ใน selection/edit/transform/...
 
 use crate::spatial::BoundingBox;
 use crate::spatial::SpatialIndex;
