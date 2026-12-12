@@ -311,10 +311,16 @@ impl Engine {
             return previews;
         }
 
-        for r in 0..rows {
+        // ตัวอย่างล่วงหน้าเยอะเกินไปทำให้ UI หน่วงทุกเฟรม (100×100 × 50 ชิ้น ≈ 500k คำสั่ง) → ตัดที่เพดาน
+        const MAX_PREVIEW_CMDS: usize = 20_000;
+
+        'grid: for r in 0..rows {
             for c in 0..cols {
                 if r == 0 && c == 0 {
                     continue;
+                }
+                if previews.len() >= MAX_PREVIEW_CMDS {
+                    break 'grid;
                 }
 
                 let offset_x = c as f64 * anim_dx;
@@ -428,14 +434,14 @@ impl Engine {
     }
 
     pub fn apply_array_grid(&mut self, rows: i32, cols: i32, dx: f64, dy: f64) {
+        // โคลนต้นฉบับครั้งเดียว (เดิมค้นใน history ใหม่ทุกสำเนา: O(rows·cols·sel·N))
+        let originals: Vec<DrawingElement> =
+            self.history.iter().filter(|e| e.is_selected).cloned().collect();
+        if originals.is_empty() {
+            return; // ไม่มีอะไรให้ทำสำเนา — อย่าสร้างจุด Undo เปล่า
+        }
         self.checkpoint();
         let mut new_elements = Vec::new();
-        let selected_ids: Vec<u64> = self
-            .history
-            .iter()
-            .filter(|e| e.is_selected)
-            .map(|e| e.id)
-            .collect();
 
         for r in 0..rows {
             for c in 0..cols {
@@ -444,12 +450,9 @@ impl Engine {
                 }
                 let offset_x = c as f64 * dx;
                 let offset_y = r as f64 * dy;
-                for id in &selected_ids {
-                    if let Some(el) = self.history.iter().find(|e| e.id == *id).cloned() {
-                        let new_id = self.get_next_id();
-                        let new_el = el.cloned_with_offset(new_id, offset_x, offset_y);
-                        new_elements.push(new_el);
-                    }
+                for el in &originals {
+                    let new_id = self.get_next_id();
+                    new_elements.push(el.cloned_with_offset(new_id, offset_x, offset_y));
                 }
             }
         }

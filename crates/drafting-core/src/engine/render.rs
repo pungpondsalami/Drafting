@@ -104,12 +104,9 @@ impl Engine {
         for el in visible_elements {
             let mut draw_scale = 1.0f64;
             if self.apply_anim.is_playing {
-                if let Some(idx) = self
-                    .apply_anim
-                    .elements_to_reveal
-                    .iter()
-                    .position(|&id| id == el.id)
-                {
+                // elements_to_reveal เรียงตาม id จากน้อยไปมากเสมอ (id ใหม่เพิ่มขึ้นเรื่อย ๆ)
+                // ใช้ binary search แทนสแกนทั้งลิสต์ต่อวัตถุต่อเฟรม
+                if let Ok(idx) = self.apply_anim.elements_to_reveal.binary_search(&el.id) {
                     let start_time = idx as f64 * self.apply_anim.stagger_delay;
                     let progress = ((self.apply_anim.timer - start_time) / 0.2).clamp(0.0, 1.0);
 
