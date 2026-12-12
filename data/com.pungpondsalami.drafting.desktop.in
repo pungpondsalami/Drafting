@@ -1,5 +1,6 @@
 [Desktop Entry]
-Name=drafting
+Name=Drafting
+Comment=2D CAD application
 Exec=drafting
 Icon=com.pungpondsalami.drafting
 Terminal=false
