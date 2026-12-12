@@ -15,6 +15,8 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 const DATA_KEY: &str = "drafting-layout";
+/// ช่องใน panel ล่างของหน้า Layout ที่ใช้ใส่ command bar (เก็บไว้ที่ root)
+const SLOT_KEY: &str = "drafting-layout-cmdslot";
 
 thread_local! {
     /// overlay ที่เราซ่อนไว้ตอนอยู่ในแท็บ Layout (เพื่อคืนเฉพาะที่เราซ่อน)
@@ -272,6 +274,24 @@ impl DraftingWindow {
         }
 
         let _ = imp.layout_view.set(lv);
+        if let Some(lv) = imp.layout_view.get() {
+            lv.connect_selected_page_notify(glib::clone!(
+                #[weak(rename_to = obj)]
+                self,
+                move |_| obj.dock_command()
+            ));
+            lv.connect_page_detached(glib::clone!(
+                #[weak(rename_to = obj)]
+                self,
+                move |_, _, _| {
+                    glib::idle_add_local_once(glib::clone!(
+                        #[weak]
+                        obj,
+                        move || obj.dock_command()
+                    ));
+                }
+            ));
+        }
         let _ = imp.mode_stack.set(stack);
         let _ = imp.mode_strip.set(strip);
 
@@ -637,10 +657,11 @@ impl DraftingWindow {
         inside_btn.set_tooltip_text(Some("Drag inside a viewport to pan the drawing; scroll to change its scale."));
         let scale_dd = dropdown(&label_refs, 0);
         scale_dd.set_sensitive(false);
-        let from_btn = gtk::Button::with_label("From Drawing View");
+        let from_btn = gtk::Button::with_label("From View");
+        from_btn.set_tooltip_text(Some("Create a viewport from the current Drawing view."));
         from_btn.set_tooltip_text(Some("Show what the drawing tab currently shows in the selected viewport."));
         let del_btn = gtk::Button::with_label("Delete");
-        let scale_obj_btn = gtk::Button::with_label("Scale Objects…");
+        let scale_obj_btn = gtk::Button::with_label("Scale…");
         scale_obj_btn.set_tooltip_text(Some("Scale the selected objects on the sheet (or drag the square at their bottom-right corner)."));
         let mono_dd = dropdown(&["Colour", "Black"], 0);
         let fit_btn = gtk::Button::with_label("Fit");
@@ -670,25 +691,28 @@ impl DraftingWindow {
         ] {
             bar.append(&w);
         }
+        // panel ติดขอบล่าง (ไม่ลอย): [ตัวควบคุม Layout เลื่อนแนวนอนได้ | command]
         let scrolled = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Automatic)
             .vscrollbar_policy(gtk::PolicyType::Never)
-            .propagate_natural_width(true)
             .propagate_natural_height(true)
+            .hexpand(true)
             .child(&bar)
-            .halign(gtk::Align::Center)
-            .valign(gtk::Align::End)
-            // อยู่ล่าง เหนือ Command bar (สูงราว 44 px + ขอบล่าง 18 px)
-            .margin_bottom(76)
-            .margin_start(24)
-            .margin_end(24)
             .build();
-        for c in ["osd", "toolbar", "drafting-floating"] {
-            scrolled.add_css_class(c);
-        }
+        let cmd_slot = gtk::Box::builder().valign(gtk::Align::Center).margin_start(8).margin_end(10).build();
+        let panel = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).build();
+        panel.add_css_class("toolbar");
+        panel.append(&scrolled);
+        panel.append(&gtk::Separator::new(gtk::Orientation::Vertical));
+        panel.append(&cmd_slot);
+        let page_box = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
+        page_box.append(&canvas);
+        page_box.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        page_box.append(&panel);
         let root = gtk::Overlay::new();
-        root.set_child(Some(&canvas));
-        root.add_overlay(&scrolled);
+        root.set_child(Some(&page_box));
+        // SAFETY: อ่านกลับด้วยชนิดเดียวกัน (gtk::Box) ใน dock_command
+        unsafe { root.set_data::<gtk::Box>(SLOT_KEY, cmd_slot) };
         // SAFETY: อ่านกลับด้วยชนิดเดียวกันใน layout_of
         unsafe { root.set_data::<Shared>(DATA_KEY, t.clone()) };
 
@@ -713,7 +737,7 @@ impl DraftingWindow {
                     if !tb.fitted {
                         let (pw, ph) = tb.dims();
                         // เว้นบนให้แถบเครื่องมือ ล่างให้ Command bar
-                        let (top, bottom) = (56.0, 136.0);
+                        let (top, bottom) = (56.0, 24.0);
                         let mut v = PaperView::fit(w as f64, (h as f64 - top - bottom).max(100.0), pw, ph);
                         v.oy += top;
                         // เข้าฉาก: เริ่มที่ 60% รอบกึ่งกลางกระดาษ แล้วซูมนุ่มเข้าตำแหน่ง Fit
@@ -1464,9 +1488,78 @@ impl DraftingWindow {
         }
     }
 
+    /// ตอนอยู่โหมด Layout: ย้าย command bar ไปไว้ช่องขวาสุดของ panel ล่าง (สั้น ไม่ลอย)
+    /// ออกจาก Layout: คืนเป็นแถบลอยกลางล่างเหมือนเดิม
+    fn dock_command(&self) {
+        let imp = self.imp();
+        let Some(cmd_box) = imp.cmd_entry.parent() else { return };
+        let Some(home) = imp
+            .mode_stack
+            .get()
+            .and_then(|s| s.parent())
+            .and_then(|p| p.downcast::<gtk::Overlay>().ok())
+        else {
+            return;
+        };
+        let slot: Option<gtk::Box> = self.cur_layout_page().and_then(|p| {
+            let child = p.child();
+            // SAFETY: SLOT_KEY ถูกตั้งด้วยชนิด gtk::Box เท่านั้น (ใน open_layout_tab)
+            unsafe { child.data::<gtk::Box>(SLOT_KEY).map(|s| s.as_ref().clone()) }
+        });
+        let detach = |w: &gtk::Widget| {
+            if let Some(par) = w.parent() {
+                if let Ok(o) = par.clone().downcast::<gtk::Overlay>() {
+                    o.remove_overlay(w);
+                } else if let Ok(b) = par.downcast::<gtk::Box>() {
+                    b.remove(w);
+                }
+            }
+        };
+        let label = cmd_box.first_child();
+        match slot {
+            Some(slot) => {
+                if cmd_box.parent().as_ref() == Some(slot.upcast_ref::<gtk::Widget>()) {
+                    return;
+                }
+                detach(&cmd_box);
+                for c in ["osd", "toolbar", "drafting-floating"] {
+                    cmd_box.remove_css_class(c);
+                }
+                if let Some(l) = label {
+                    l.set_visible(false);
+                }
+                cmd_box.set_halign(gtk::Align::Fill);
+                cmd_box.set_valign(gtk::Align::Center);
+                cmd_box.set_margin_bottom(0);
+                imp.cmd_entry.set_width_request(200);
+                imp.cmd_entry.set_placeholder_text(Some("Command"));
+                slot.append(&cmd_box);
+            }
+            None => {
+                if cmd_box.parent().as_ref() == Some(home.upcast_ref::<gtk::Widget>()) {
+                    return;
+                }
+                detach(&cmd_box);
+                for c in ["osd", "toolbar", "drafting-floating"] {
+                    cmd_box.add_css_class(c);
+                }
+                if let Some(l) = label {
+                    l.set_visible(true);
+                }
+                cmd_box.set_halign(gtk::Align::Center);
+                cmd_box.set_valign(gtk::Align::End);
+                cmd_box.set_margin_bottom(12);
+                imp.cmd_entry.set_width_request(300);
+                imp.cmd_entry.set_placeholder_text(Some("Type a command..."));
+                home.add_overlay(&cmd_box);
+            }
+        }
+    }
+
     /// ซ่อน dock ลอยด้านซ้าย/ขวาที่บังกระดาษตอนอยู่ในแท็บ Layout และคืนเมื่อกลับไปแท็บแบบ
     pub(super) fn sync_layout_chrome(&self) {
         let imp = self.imp();
+        self.dock_command();
         let is_layout = self.layout_mode();
         if is_layout {
             let Some(overlay) = imp.mode_stack.get().and_then(|s| s.parent()) else { return };
