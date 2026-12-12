@@ -8,7 +8,6 @@ use crate::layout::{
 };
 use crate::renderer::{CairoRenderer, Renderer};
 use adw::prelude::*;
-use gtk::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::gdk;
 use gtk::glib;
