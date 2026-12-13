@@ -54,6 +54,7 @@ mod imp {
         // to do that, we'll just present any existing window.
         fn activate(&self) {
             let application = self.obj();
+            crate::theme::init(application.upcast_ref::<adw::Application>());
 
             // โหลด CSS — drafting-floating บังคับโปร่งทับแคนวาส (Yaru/OS บางตัวทำ osd/toolbar ทึบ)
             let provider = gtk::CssProvider::new();

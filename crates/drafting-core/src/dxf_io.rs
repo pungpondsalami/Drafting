@@ -69,6 +69,38 @@ pub fn polyline_through(pts: &[(f64, f64)]) -> Vec<Point> {
     pts.iter().map(|(x, y)| Point { x: *x, y: *y }).collect()
 }
 
+/// มุม e' = e + n·TAU ที่เล็กสุดที่ > s (เหมือนวนบวก TAU แต่ไม่ค้างเมื่อค่าใหญ่/ไม่จำกัด)
+fn wrap_above(s: f64, e: f64) -> f64 {
+    use std::f64::consts::TAU;
+    if !(s.is_finite() && e.is_finite()) {
+        return if s.is_finite() { s + TAU } else { TAU };
+    }
+    if e > s {
+        return e;
+    }
+    let mut r = e + (((s - e) / TAU).floor() + 1.0) * TAU;
+    if r <= s {
+        r += TAU;
+    }
+    r
+}
+
+/// มุม e' = e - n·TAU ที่ใหญ่สุดที่ < s
+fn wrap_below(s: f64, e: f64) -> f64 {
+    use std::f64::consts::TAU;
+    if !(s.is_finite() && e.is_finite()) {
+        return if s.is_finite() { s - TAU } else { -TAU };
+    }
+    if e < s {
+        return e;
+    }
+    let mut r = e - (((e - s) / TAU).floor() + 1.0) * TAU;
+    if r >= s {
+        r -= TAU;
+    }
+    r
+}
+
 pub fn ellipse_points(
     center: (f64, f64),
     major: (f64, f64),
@@ -77,10 +109,7 @@ pub fn ellipse_points(
     end: f64,
 ) -> (Vec<Point>, bool) {
     let minor = (-major.1 * ratio, major.0 * ratio);
-    let mut e = end;
-    while e <= start {
-        e += std::f64::consts::TAU;
-    }
+    let e = wrap_above(start, end);
     let span = e - start;
     let full = (span - std::f64::consts::TAU).abs() < 1e-6;
     let steps = ((span / std::f64::consts::TAU * 96.0).ceil() as usize).max(16);
@@ -143,23 +172,12 @@ pub fn bulge_segment(p1: Point, p2: Point, bulge: f64) -> ElementData {
     let a1 = (p1.y - center.y).atan2(p1.x - center.x);
     let a2 = (p2.y - center.y).atan2(p2.x - center.x);
     let (s, mut e) = if bulge > 0.0 { (a1, a2) } else { (a2, a1) };
-    while e <= s {
-        e += std::f64::consts::TAU;
-    }
+    e = wrap_above(s, e);
     ElementData::Arc { center, radius, start_angle: s, end_angle: e }
 }
 
 pub fn sample_arc(c: Point, r: f64, a0: f64, a1: f64, ccw: bool) -> Vec<Point> {
-    let mut e = a1;
-    if ccw {
-        while e <= a0 {
-            e += std::f64::consts::TAU;
-        }
-    } else {
-        while e >= a0 {
-            e -= std::f64::consts::TAU;
-        }
-    }
+    let e = if ccw { wrap_above(a0, a1) } else { wrap_below(a0, a1) };
     let span = e - a0;
     let steps = ((span.abs() / std::f64::consts::TAU * 64.0).ceil() as usize).max(4);
     (0..=steps)

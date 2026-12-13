@@ -286,11 +286,13 @@ impl DraftingWindow {
             Ok(b) => b,
             Err(e) => {
                 eprintln!("Error generating DXF: {}", e);
+                self.show_error("Can't save file", &format!("Could not generate the DXF.\n\n{e}"));
                 return false;
             }
         };
-        if let Err(e) = std::fs::write(&path, bytes) {
+        if let Err(e) = write_file_atomic(&path, &bytes) {
             eprintln!("Error writing {:?}: {}", path, e);
+            self.show_error("Can't save file", &format!("{}\n\n{}", path.display(), e));
             return false;
         }
 
@@ -539,4 +541,25 @@ pub(super) fn open_filters() -> (gtk::FileFilter, gio::ListStore, gtk::FileFilte
     list.append(&dxf);
     list.append(&dwg);
     (all.clone(), list, all)
+}
+
+/// เขียนไปไฟล์ชั่วคราวข้างๆ แล้ว rename ทับ: ไฟล์เดิมไม่เสียถ้าดิสก์เต็มหรือดับกลางทาง
+/// ถ้าสร้างไฟล์ข้างๆ ไม่ได้ (เช่น ไฟล์จาก portal ของ Flatpak) → เขียนตรงเหมือนเดิม
+fn write_file_atomic(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(".drafting-tmp");
+    let tmp = path.with_file_name(name);
+    let attempt = (|| {
+        let mut f = std::fs::File::create(&tmp)?;
+        f.write_all(bytes)?;
+        f.sync_all()?;
+        drop(f);
+        std::fs::rename(&tmp, path)
+    })();
+    if attempt.is_ok() {
+        return Ok(());
+    }
+    let _ = std::fs::remove_file(&tmp);
+    std::fs::write(path, bytes)
 }

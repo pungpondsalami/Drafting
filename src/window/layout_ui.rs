@@ -232,6 +232,7 @@ impl DraftingWindow {
     /// สร้างตัวสลับโหมด: stack (Model/Layout) + แถบ Model | Layout… | + มุมซ้ายล่าง
     pub(super) fn setup_layout_mode(&self) {
         let imp = self.imp();
+        crate::theme::attach_menu(self.upcast_ref::<gtk::Widget>());
         let Some(overlay) = imp.tab_view.parent().and_then(|p| p.downcast::<gtk::Overlay>().ok())
         else {
             return;
@@ -314,6 +315,15 @@ impl DraftingWindow {
             }
         ));
         self.refresh_mode_strip();
+    }
+
+    /// ธีมเปลี่ยน: ให้แคนวาสของทุกแท็บวาดใหม่
+    pub fn theme_changed(&self) {
+        crate::theme::sync_class(self.upcast_ref::<gtk::Widget>());
+        let tv = &self.imp().tab_view;
+        for i in 0..tv.n_pages() {
+            tv.nth_page(i).child().queue_draw();
+        }
     }
 
     /// ลบ Layout ตามชื่อ (เปิดขึ้นมาก่อนแล้วถามยืนยัน)

@@ -197,7 +197,7 @@ impl DraftingWindow {
         setup.set_left_margin(PRINT_MARGIN_MM, gtk::Unit::Mm);
         setup.set_right_margin(PRINT_MARGIN_MM, gtk::Unit::Mm);
 
-        let preview_cmds = cmds.clone();
+        let preview_cmds = if cfg!(target_os = "windows") { cmds.clone() } else { Vec::new() };
         let job = page.title().to_string();
         let obj = self.clone();
         let go = move || {

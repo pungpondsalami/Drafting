@@ -1238,6 +1238,7 @@ impl ObjectImpl for DraftingWindow {
             obj,
             move |_| {
                 obj.clear_pending_state();
+                obj.imp().zoom_prev.borrow_mut().clear();
                 obj.refresh_layers();
                 obj.mode_file_changed();
             }

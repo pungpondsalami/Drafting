@@ -42,7 +42,7 @@ impl DraftingWindow {
                     let (mx, my) = scene_margin(w, h);
                     let s2w = |x: f64, y: f64| ((x - toff.0) / ts, -(y - toff.1) / ts);
                     let commands = dm.render_commands_at_target(-mx, -my, w + mx, h + my);
-                    let rev = dm.scene_rev();
+                    let rev = dm.scene_rev() ^ crate::theme::rev_bit();
                     let (sx, sy) = cr.target().device_scale();
                     spawn_scene_build(
                         state,
@@ -54,6 +54,7 @@ impl DraftingWindow {
                             sy,
                             key: want_key,
                             rev,
+                            light: crate::theme::is_light(),
                             tl: s2w(-mx, -my),
                             br: s2w(w + mx, h + my),
                             commands,
@@ -100,7 +101,7 @@ impl DraftingWindow {
         );
 
         if !cam_moving(cam) {
-            let rev = d.scene_rev();
+            let rev = d.scene_rev() ^ crate::theme::rev_bit();
             let fresh = state
                 .borrow()
                 .cache
@@ -116,6 +117,7 @@ impl DraftingWindow {
                     sy,
                     key: cur_key,
                     rev,
+                    light: crate::theme::is_light(),
                     tl: cam.screen_to_world(-mx, -my),
                     br: cam.screen_to_world(w + mx, h + my),
                     commands: cmds,
@@ -154,7 +156,8 @@ impl DraftingWindow {
                 }
             }
         }
-        cr.set_source_rgb(1.0, 1.0, 1.0);
+        let k = crate::theme::ink();
+        cr.set_source_rgb(k, k, k);
         let lw = if scale < 0.2 { 1.0 } else { 2.0 };
         cr.set_line_width(lw);
 
@@ -179,7 +182,7 @@ impl DraftingWindow {
 
         // 5. Preview Drawing
         if let Some((sx, sy)) = imp.start_pos.get() {
-            cr.set_source_rgba(1.0, 1.0, 1.0, 0.5);
+            { let k = crate::theme::ink(); cr.set_source_rgba(k, k, k, 0.5); }
 
             match imp.current_mode.get() {
                 DrawingMode::Line => {
@@ -356,7 +359,7 @@ impl DraftingWindow {
             let pending = imp.pending_points.borrow();
             let mode = imp.current_mode.get();
             if !pending.is_empty() && (mode == DrawingMode::Arc || mode == DrawingMode::Polyline) {
-                cr.set_source_rgba(1.0, 1.0, 1.0, 0.5);
+                { let k = crate::theme::ink(); cr.set_source_rgba(k, k, k, 0.5); }
                 cr.set_line_width(2.0);
                 let cursor = Point { x: sn_x, y: sn_y };
                 let mut pts: Vec<Point> = pending.clone();
@@ -1061,7 +1064,11 @@ impl DraftingWindow {
 
         let padding = 10.0;
 
-        cr.set_source_rgb(1.0, 1.0, 0.0);
+        if crate::theme::is_light() {
+            cr.set_source_rgb(0.0, 0.25, 0.6);
+        } else {
+            cr.set_source_rgb(1.0, 1.0, 0.0);
+        }
         cr.move_to(250.0 + padding, 15.0 + padding);
         let _ = pangocairo::functions::show_layout(cr, &layout);
     }
@@ -1100,6 +1107,7 @@ pub(super) struct SceneJob {
     sy: f64,
     key: SceneKey,
     rev: u64,
+    light: bool,
     tl: (f64, f64),
     br: (f64, f64),
     commands: Vec<RenderCommand>,
@@ -1135,7 +1143,7 @@ pub(super) fn render_scene_job(job: SceneJob) -> Option<SceneDone> {
     {
         let sc = Context::new(&surface).ok()?;
         sc.translate(mx, my);
-        paint_scene(&sc, job.commands.clone());
+        paint_scene(&sc, job.commands.clone(), job.light);
     }
     surface.flush();
     let stride = surface.stride();
@@ -1197,7 +1205,8 @@ pub(super) fn spawn_scene_build(
 pub(super) fn paint_grid(cr: &gtk::cairo::Context, cam: &crate::engine::Camera, w: f64, h: f64) {
     let scale = cam.scale;
 
-    cr.set_source_rgb(0.1, 0.1, 0.1);
+    let bg = if crate::theme::is_light() { 0.96 } else { 0.1 };
+    cr.set_source_rgb(bg, bg, bg);
     let _ = cr.paint();
 
     let grid_base = 100.0;
@@ -1241,10 +1250,10 @@ pub(super) fn paint_grid(cr: &gtk::cairo::Context, cam: &crate::engine::Camera, 
 }
 
 /// เฉพาะวัตถุ วาดลง surface โปร่งใสที่แคชไว้
-pub(super) fn paint_scene(cr: &gtk::cairo::Context, commands: Vec<RenderCommand>) {
+pub(super) fn paint_scene(cr: &gtk::cairo::Context, commands: Vec<RenderCommand>, light: bool) {
     cr.set_source_rgb(1.0, 1.0, 1.0);
     cr.set_line_width(2.0);
-    CairoRenderer::new(cr).draw_commands(commands);
+    CairoRenderer::new(cr).with_light(light).draw_commands(commands);
 }
 
 pub(super) fn trace_element(cr: &gtk::cairo::Context, cam: &crate::engine::Camera, data: &ElementData) {

@@ -10,11 +10,22 @@ pub struct CairoRenderer<'a> {
     cr: &'a gtk::cairo::Context,
     lw: f64,
     dash: Vec<f64>,
+    light: bool,
 }
 
 impl<'a> CairoRenderer<'a> {
     pub fn new(cr: &'a gtk::cairo::Context) -> Self {
-        Self { cr, lw: 2.0, dash: Vec::new() }
+        Self { cr, lw: 2.0, dash: Vec::new(), light: false }
+    }
+
+    /// วาดบนพื้นสว่าง: ปรับสีที่อ่านยาก (ขาว/เหลือง ฯลฯ) ให้เข้มขึ้น
+    pub fn with_light(mut self, light: bool) -> Self {
+        self.light = light;
+        self
+    }
+
+    fn ink(&self, c: (f64, f64, f64)) -> (f64, f64, f64) {
+        crate::theme::adapt(c, self.light)
     }
 
     /// เลือกสีเส้น: ถูกเลือก = แดงหนา, ปกติ = สีของวัตถุ/layer
@@ -23,7 +34,8 @@ impl<'a> CairoRenderer<'a> {
             self.cr.set_source_rgb(1.0, 0.0, 0.0);
             self.cr.set_line_width((self.lw + 1.0).max(3.0));
         } else {
-            self.cr.set_source_rgb(color.0, color.1, color.2);
+            let c = self.ink(color);
+            self.cr.set_source_rgb(c.0, c.1, c.2);
             self.cr.set_line_width(self.lw);
         }
         self.cr.set_dash(&self.dash, 0.0);
@@ -150,7 +162,7 @@ impl Renderer for CairoRenderer<'_> {
                         if is_selected {
                             cr.set_source_rgba(1.0, 0.0, 0.0, 0.7);
                         } else {
-                            cr.set_source_rgb(color.0, color.1, color.2);
+                            { let c = self.ink(color); cr.set_source_rgb(c.0, c.1, c.2); }
                         }
                         cr.set_fill_rule(gtk::cairo::FillRule::EvenOdd);
                         if is_selected {
@@ -183,7 +195,7 @@ impl Renderer for CairoRenderer<'_> {
                     if is_selected {
                         cr.set_source_rgb(1.0, 0.0, 0.0);
                     } else {
-                        cr.set_source_rgb(color.0, color.1, color.2);
+                        { let c = self.ink(color); cr.set_source_rgb(c.0, c.1, c.2); }
                     }
                     draw_text(cr, x, y, em_px, rotation, wrap_px, &text, halign, valign);
                 }
@@ -199,7 +211,7 @@ impl Renderer for CairoRenderer<'_> {
                         cr.set_source_rgb(1.0, 0.35, 0.35);
                         cr.set_line_width(2.5);
                     } else {
-                        cr.set_source_rgb(0.9, 0.9, 0.0);
+                        { let c = self.ink((0.9, 0.9, 0.0)); cr.set_source_rgb(c.0, c.1, c.2); }
                         cr.set_line_width(1.2);
                     }
                     cr.move_to(ext1_x1, ext1_y1); cr.line_to(ext1_x2, ext1_y2);
