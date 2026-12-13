@@ -94,23 +94,6 @@ pub(super) fn circle_circle(c1: Point, r1: f64, c2: Point, r2: f64) -> Vec<Point
     ]
 }
 
-pub(super) fn intersect_elements(a: &ElementData, b: &ElementData) -> Vec<Point> {
-    use ElementData::*;
-    match (a, b) {
-        (Line { start: a1, end: a2 }, Line { start: b1, end: b2 }) => {
-            seg_seg(*a1, *a2, *b1, *b2).into_iter().collect()
-        }
-        (Line { start, end }, Circle { center, radius })
-        | (Circle { center, radius }, Line { start, end }) => {
-            seg_circle(*start, *end, *center, *radius)
-        }
-        (Circle { center: c1, radius: r1 }, Circle { center: c2, radius: r2 }) => {
-            circle_circle(*c1, *r1, *c2, *r2)
-        }
-        _ => vec![],
-    }
-}
-
 pub fn angle_in_range(a: f64, start: f64, end: f64) -> bool {
     (a - start).rem_euclid(TAU) <= (end - start) + 1e-9
 }
@@ -413,51 +396,3 @@ pub(super) fn closed_area(data: &ElementData) -> Option<(f64, f64, &'static str)
 
 // ---------------- Diagnostics ----------------
 
-pub(super) fn prim_distance(p: Point, prim: &Prim) -> f64 {
-    match prim {
-        Prim::Seg(a, b) => dist_point_seg(p, *a, *b),
-        Prim::Circle { c, r } => ((p.x - c.x).hypot(p.y - c.y) - r).abs(),
-        Prim::Arc { c, r, s, e } => {
-            let a = (p.y - c.y).atan2(p.x - c.x);
-            if angle_in_range(a, *s, *e) {
-                ((p.x - c.x).hypot(p.y - c.y) - r).abs()
-            } else {
-                let (ps, pe) = (arc_point(*c, *r, *s), arc_point(*c, *r, *e));
-                (p.x - ps.x).hypot(p.y - ps.y).min((p.x - pe.x).hypot(p.y - pe.y))
-            }
-        }
-    }
-}
-
-pub(super) fn sample_target(data: &ElementData) -> Vec<Point> {
-    match data {
-        ElementData::Line { start, end } => (0..=20)
-            .map(|i| {
-                let t = i as f64 / 20.0;
-                Point { x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t }
-            })
-            .collect(),
-        ElementData::Circle { center, radius } => (0..128)
-            .map(|i| arc_point(*center, *radius, TAU * i as f64 / 128.0))
-            .collect(),
-        ElementData::Arc { center, radius, start_angle, end_angle } => (0..=64)
-            .map(|i| arc_point(*center, *radius, start_angle + (end_angle - start_angle) * i as f64 / 64.0))
-            .collect(),
-        ElementData::Polyline { points, .. } => points.clone(),
-        ElementData::Dimension { .. } | ElementData::Fill { .. } | ElementData::Hatch { .. } | ElementData::Text { .. } => vec![],
-    }
-}
-
-/// จุดบนวัตถุที่อยู่ใกล้เส้นตัดอื่นที่สุด คืน (ระยะ, จุดนั้น) — ใช้ดีบักตอน "No cutting edge"
-pub(super) fn closest_approach(data: &ElementData, cutters: &[Prim]) -> Option<(f64, Point)> {
-    let mut best: Option<(f64, Point)> = None;
-    for s in sample_target(data) {
-        for c in cutters {
-            let d = prim_distance(s, c);
-            if best.map_or(true, |(b, _)| d < b) {
-                best = Some((d, s));
-            }
-        }
-    }
-    best
-}

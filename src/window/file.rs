@@ -367,13 +367,15 @@ impl DraftingWindow {
                 Ok(Ok(v)) => v,
                 Ok(Err(e)) => {
                     eprintln!("Error opening {:?}: {}", path, e);
-                    obj.show_error("Can't open file", &format!("{}\n\n{}", title, e));
+                    let extra = quarantine_backup(&path, restore.is_some());
+                    obj.show_error("Can't open file", &format!("{}\n\n{}{}", title, e, extra));
                     return;
                 }
                 Err(_) => {
+                    let extra = quarantine_backup(&path, restore.is_some());
                     obj.show_error(
                         "Can't open file",
-                        &format!("{}\n\nThe DXF reader failed on this file.", title),
+                        &format!("{}\n\nThe DXF reader failed on this file.{}", title, extra),
                     );
                     return;
                 }
@@ -562,4 +564,19 @@ fn write_file_atomic(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()
     }
     let _ = std::fs::remove_file(&tmp);
     std::fs::write(path, bytes)
+}
+
+
+/// ไฟล์สำรองที่เปิดไม่ได้: ย้ายเป็น .dxf.bad (เก็บไว้ ไม่ลบ) ไม่ให้ถามกู้คืนซ้ำทุกครั้งที่เปิดแอป
+fn quarantine_backup(path: &std::path::Path, is_backup: bool) -> String {
+    if !is_backup {
+        return String::new();
+    }
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(".bad");
+    let bad = path.with_file_name(name);
+    match std::fs::rename(path, &bad) {
+        Ok(()) => format!("\n\nThe damaged backup was kept as:\n{}", bad.display()),
+        Err(_) => String::new(),
+    }
 }

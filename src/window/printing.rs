@@ -160,6 +160,8 @@ impl DraftingWindow {
                     None => (bw / dx).min(bh / dy) * 0.98,
                     Some(n) => 1.0 / (n * PX_MM), // 1 มม. ในแบบ → 1/n มม. บนกระดาษ
                 };
+                // สเกลตายตัวแล้วพื้นที่ใหญ่กว่ากระดาษ → ส่วนที่เกินจะถูกตัด
+                let overflow = n.is_some() && (dx * s > bw * 1.001 || dy * s > bh * 1.001);
                 let (cx, cy) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
                 let saved = (d.camera.scale, d.camera.offset);
                 d.camera.scale = s;
@@ -170,10 +172,10 @@ impl DraftingWindow {
                 // พิมพ์ตามกรอบ: ตัดส่วนนอกกรอบทิ้ง (พิกัดในพื้นที่พิมพ์ หน่วย px)
                 let clip =
                     window.map(|_| ((bw - dx * s) / 2.0, (bh - dy * s) / 2.0, dx * s, dy * s));
-                Some((cmds, clip))
+                Some((cmds, clip, overflow))
             })
             .flatten();
-        let Some((cmds, clip)) = cmds else {
+        let Some((cmds, clip, overflow)) = cmds else {
             self.show_error("Nothing to print", "There are no objects to print.");
             return;
         };
@@ -224,11 +226,37 @@ impl DraftingWindow {
             }
         };
         // หน้าต่างพิมพ์ native ของ Windows ไม่มี preview → แสดงของเราเองก่อน
-        if cfg!(target_os = "windows") {
-            self.show_print_preview(pw, ph, bw, bh, clip, preview_cmds, go);
-        } else {
-            go();
+        let obj2 = self.clone();
+        let proceed = move || {
+            if cfg!(target_os = "windows") {
+                obj2.show_print_preview(pw, ph, bw, bh, clip, preview_cmds, go);
+            } else {
+                go();
+            }
+        };
+        if !overflow {
+            proceed();
+            return;
         }
+        let dialog = adw::AlertDialog::new(
+            Some("Drawing doesn't fit the page"),
+            Some(
+                "At this scale part of the drawing is larger than the paper and will be cut off. \
+                 Choose “Fit to page” or a smaller scale to print everything.",
+            ),
+        );
+        dialog.add_responses(&[("cancel", "_Cancel"), ("print", "_Print Anyway")]);
+        dialog.set_default_response(Some("cancel"));
+        dialog.set_close_response("cancel");
+        let proceed = std::cell::RefCell::new(Some(proceed));
+        dialog.connect_response(None, move |_, response| {
+            if response == "print" {
+                if let Some(f) = proceed.borrow_mut().take() {
+                    glib::idle_add_local_once(f);
+                }
+            }
+        });
+        dialog.present(Some(self));
     }
 
     /// Preview หน้ากระดาษ (ขนาด/ขอบ/ส่วนที่จะพิมพ์) แล้วกด Print… เพื่อไปหน้าต่างพิมพ์

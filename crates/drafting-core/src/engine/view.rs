@@ -23,10 +23,16 @@ impl Engine {
         }
         ids.sort_unstable();
         ids.dedup();
+        // anim_hidden อาจมีหลายพันตัว: ใช้ HashSet เมื่อมากกว่าไม่กี่ตัว (Vec::contains เป็น O(n) ต่อวัตถุ)
+        let hidden_set: Option<std::collections::HashSet<u64>> =
+            (self.anim_hidden.len() > 8).then(|| self.anim_hidden.iter().copied().collect());
         ids.into_iter()
             .filter_map(|id| self.index_of(id).map(|i| &self.history[i]))
             .filter(|e| self.layers[e.layer].visible)
-            .filter(|e| self.anim_hidden.is_empty() || !self.anim_hidden.contains(&e.id))
+            .filter(|e| match &hidden_set {
+                Some(h) => !h.contains(&e.id),
+                None => !self.anim_hidden.contains(&e.id),
+            })
             .collect()
     }
 

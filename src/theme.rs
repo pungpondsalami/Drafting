@@ -6,7 +6,17 @@ use std::cell::Cell;
 
 /// สว่างอยู่ไหม (ผลจริงหลังรวม "ตามระบบ" แล้ว) — เรียกจาก main thread เท่านั้น
 pub fn is_light() -> bool {
-    !adw::StyleManager::default().is_dark()
+    LIGHT.with(|l| l.get())
+}
+
+thread_local! {
+    static LIGHT: Cell<bool> = const { Cell::new(false) };
+}
+
+/// อ่านธีมจริงจาก adw::StyleManager มาเก็บ (เรียกตอนตั้งธีมและตอนธีมเปลี่ยนเท่านั้น)
+fn refresh() {
+    let light = !adw::StyleManager::default().is_dark();
+    LIGHT.with(|l| l.set(light));
 }
 
 /// ใส่ลงใน scene_rev เพื่อให้ cache วาดใหม่เมื่อสลับธีม
@@ -73,6 +83,7 @@ fn apply(v: &str) {
         "system" => adw::ColorScheme::Default,
         _ => adw::ColorScheme::ForceDark,
     });
+    refresh();
 }
 
 thread_local! {
@@ -87,6 +98,7 @@ pub fn init(app: &adw::Application) {
     apply(&load());
     let app = app.clone();
     adw::StyleManager::default().connect_dark_notify(move |_| {
+        refresh();
         for w in app.windows() {
             if let Ok(w) = w.downcast::<crate::DraftingWindow>() {
                 w.theme_changed();
@@ -171,6 +183,23 @@ pub fn attach_menu(root: &gtk::Widget) {
             window.drafting-light .drafting-floating button.suggested-action:hover {
                 background-color: @accent_bg_color;
                 color: #ffffff;
+            }
+            window.drafting-light .drafting-floating button.suggested-action label,
+            window.drafting-light .drafting-floating button.drafting-apply-array,
+            window.drafting-light .drafting-floating button.drafting-apply-array label {
+                color: #ffffff;
+            }
+            window.drafting-light .drafting-floating button.destructive-action,
+            window.drafting-light .drafting-floating button.destructive-action label {
+                color: #a51d2d;
+            }
+            window.drafting-light .drafting-floating button.destructive-action,
+            window.drafting-light .drafting-floating button.destructive-action:checked {
+                background-color: alpha(#e01b24, 0.16);
+                background-image: none;
+            }
+            window.drafting-light .drafting-floating button.destructive-action:hover {
+                background-color: alpha(#e01b24, 0.28);
             }
             "#,
         );

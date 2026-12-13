@@ -122,11 +122,9 @@ impl Engine {
     }
 
     fn rebuild_index(&mut self) {
-        let mut idx = SpatialIndex::new(8);
-        for el in &self.history {
-            idx.insert(el.id, el.bounding_box());
-        }
-        self.spatial_index = idx;
+        let items: Vec<(u64, BoundingBox)> =
+            self.history.iter().map(|el| (el.id, el.bounding_box())).collect();
+        self.spatial_index = SpatialIndex::bulk_load(8, items);
         self.index_stale = false;
         self.moving.clear();
     }

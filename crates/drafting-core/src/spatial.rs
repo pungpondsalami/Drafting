@@ -74,6 +74,57 @@ impl<T: Clone> SpatialIndex<T> {
         Self { root: None, max_children }
     }
 
+    /// สร้างต้นไม้ทีเดียวจากข้อมูลทั้งชุด (Sort-Tile-Recursive) เร็วกว่า insert ทีละตัวมาก
+    /// และโครงสร้างแน่นกว่า (query เร็วขึ้น) insert ต่อจากนี้ยังใช้ได้ตามปกติ
+    pub fn bulk_load(max_children: usize, items: Vec<(T, BoundingBox)>) -> Self {
+        let m = max_children.max(2);
+        let mut level: Vec<RTreeNode<T>> = items
+            .into_iter()
+            .map(|(data, bounds)| RTreeNode::Leaf { bounds, data })
+            .collect();
+        while level.len() > 1 {
+            level = Self::pack_level(level, m);
+        }
+        Self { root: level.pop(), max_children }
+    }
+
+    fn pack_level(mut nodes: Vec<RTreeNode<T>>, m: usize) -> Vec<RTreeNode<T>> {
+        let cx = |n: &RTreeNode<T>| {
+            let b = n.bounds();
+            b.min_x + b.max_x
+        };
+        let cy = |n: &RTreeNode<T>| {
+            let b = n.bounds();
+            b.min_y + b.max_y
+        };
+        let groups = nodes.len().div_ceil(m);
+        let slices = (groups as f64).sqrt().ceil() as usize;
+        let per_slice = slices * m;
+        nodes.sort_by(|a, b| cx(a).total_cmp(&cx(b)));
+        let mut out = Vec::with_capacity(groups);
+        let mut iter = nodes.into_iter();
+        loop {
+            let mut slice: Vec<RTreeNode<T>> = iter.by_ref().take(per_slice).collect();
+            if slice.is_empty() {
+                break;
+            }
+            slice.sort_by(|a, b| cy(a).total_cmp(&cy(b)));
+            let mut it = slice.into_iter();
+            loop {
+                let children: Vec<RTreeNode<T>> = it.by_ref().take(m).collect();
+                if children.is_empty() {
+                    break;
+                }
+                let mut bounds = children[0].bounds();
+                for c in &children[1..] {
+                    bounds = bounds.merge(&c.bounds());
+                }
+                out.push(RTreeNode::Internal { bounds, children });
+            }
+        }
+        out
+    }
+
     // --- ระบบ Insert พร้อม Node Splitting ---
     pub fn insert(&mut self, data: T, bounds: BoundingBox) {
         let new_leaf = RTreeNode::Leaf { bounds, data };
