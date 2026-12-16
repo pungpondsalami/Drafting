@@ -141,6 +141,12 @@ pub struct DraftingWindow {
     #[template_child]
     pub btn_copy: TemplateChild<gtk::Button>,
     #[template_child]
+    pub btn_blocks: TemplateChild<gtk::MenuButton>,
+    #[template_child]
+    pub btn_b_make: TemplateChild<gtk::Button>,
+    #[template_child]
+    pub btn_b_insert: TemplateChild<gtk::Button>,
+    #[template_child]
     pub btn_query: TemplateChild<gtk::MenuButton>,
     #[template_child]
     pub btn_q_dist: TemplateChild<gtk::Button>,
@@ -184,6 +190,10 @@ pub struct DraftingWindow {
     pub array_base_pos: Cell<Option<(f64, f64)>>,
     /// จุดศูนย์กลาง Polar Array (พิกัดโลก)
     pub array_center: Cell<Option<(f64, f64)>>,
+    /// ชื่อบล็อกที่กำลังสร้าง (Block, รอคลิกจุดฐาน)
+    pub block_name: RefCell<String>,
+    /// Insert: (ชื่อ, สเกล, มุม°) ที่ตั้งจากกล่องโต้ตอบ
+    pub insert_params: RefCell<Option<(String, f64, f64)>>,
     pub array_count: Cell<i32>,
     pub is_cancelling_array: Cell<bool>,
     pub drag_start: Cell<Option<(f64, f64)>>,
@@ -939,6 +949,24 @@ impl ObjectImpl for DraftingWindow {
             move |_| obj.set_tool(DrawingMode::CopyBase)
         ));
 
+        self.btn_b_make.connect_clicked(glib::clone!(
+            #[weak]
+            obj,
+            move |_| {
+                obj.imp().btn_blocks.popdown();
+                obj.cmd_block();
+            }
+        ));
+
+        self.btn_b_insert.connect_clicked(glib::clone!(
+            #[weak]
+            obj,
+            move |_| {
+                obj.imp().btn_blocks.popdown();
+                obj.cmd_insert();
+            }
+        ));
+
         self.btn_q_dist.connect_clicked(glib::clone!(
             #[weak]
             obj,
@@ -1197,6 +1225,8 @@ impl ObjectImpl for DraftingWindow {
                         "st" | "stretch" => obj.set_tool(DrawingMode::Stretch),
                         "m" | "move" => obj.set_tool(DrawingMode::MoveBase),
                         "co" | "cp" => obj.set_tool(DrawingMode::CopyBase),
+                        "b" | "block" => obj.cmd_block(),
+                        "i" | "insert" => obj.cmd_insert(),
                         "di" | "dist" | "distance" => obj.set_tool(DrawingMode::Distance),
                         "aa" | "area" => obj.set_tool(DrawingMode::Area),
                         "li" | "list" => {
@@ -1217,9 +1247,9 @@ impl ObjectImpl for DraftingWindow {
                         "xp" | "explode" => {
                             let n = obj.with_engine(|d| d.explode_selected()).unwrap_or(0);
                             *obj.imp().offset_msg.borrow_mut() = if n == 0 {
-                                "Select polylines first, then EXPLODE (XP)".to_string()
+                                "Select polylines or blocks first, then EXPLODE (XP)".to_string()
                             } else {
-                                format!("Exploded {} polyline(s) into lines", n)
+                                format!("Exploded {} object(s)", n)
                             };
                         }
                         "la" | "layer" | "layers" => {

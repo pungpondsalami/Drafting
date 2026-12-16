@@ -99,6 +99,17 @@ impl Engine {
         let p2 = self.camera.screen_to_world(x1, y1);
         let viewport_bounds = BoundingBox::from_points(p1.0, p1.1, p2.0, p2.1);
         let visible_elements = self.get_visible_elements(viewport_bounds);
+        // Insert → วัตถุธรรมดาข้างใน (ใช้ layer/สี/ลายเส้น/สถานะเลือก/id ของ Insert) แล้ววาดต่อเหมือนวัตถุปกติ
+        let insert_children: Vec<DrawingElement> = visible_elements
+            .iter()
+            .filter(|e| matches!(e.data, ElementData::Insert { .. }))
+            .flat_map(|e| e.insert_children_in(&self.layers))
+            .collect();
+        let visible_elements: Vec<&DrawingElement> = visible_elements
+            .into_iter()
+            .filter(|e| !matches!(e.data, ElementData::Insert { .. }))
+            .chain(insert_children.iter())
+            .collect();
         let mut commands = Vec::with_capacity(visible_elements.len());
         let mut last_style: (f64, Vec<f64>) = (2.0, Vec::new()); // เท่าค่าเริ่มต้นของตัววาด
         for el in visible_elements {
@@ -132,6 +143,7 @@ impl Engine {
             }
 
             match &el.data {
+                ElementData::Insert { .. } => {} // ถูกแตกเป็นวัตถุข้างในไปแล้วด้านบน
                 // --- Line ---
                 ElementData::Line { start, end } => {
                     let mid_x = (start.x + end.x) / 2.0;

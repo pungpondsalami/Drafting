@@ -177,6 +177,9 @@ impl Engine {
             el.is_selected = false;
         }
         for it in items {
+            if let ElementData::Insert { def, .. } = &it.data {
+                self.register_block(def.clone());
+            }
             let li = match self.layers.iter().position(|l| l.name.eq_ignore_ascii_case(&it.layer.name)) {
                 Some(i) => i,
                 None => {

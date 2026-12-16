@@ -34,6 +34,10 @@ pub enum ToolMode {
     MoveBase,
     /// Copy (CO) ด้วย base point
     CopyBase,
+    /// Block (B): คลิกจุดฐานของบล็อก
+    BlockBase,
+    /// Insert (I): คลิกจุดวางบล็อก (วางซ้ำได้จนกด Esc)
+    InsertAt,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

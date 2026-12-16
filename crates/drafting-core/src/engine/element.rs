@@ -74,11 +74,111 @@ pub enum ElementData {
         valign: VAlign,
         width: f64,
     },
+    /// อ้างอิงบล็อก: def ใช้ร่วมกัน (Arc) แก้นิยามแล้วทุก Insert อัปเดต
+    Insert { def: std::sync::Arc<BlockDef>, pos: Point, scale: f64, rotation: f64, flip: bool },
+}
+
+/// นิยามบล็อก: items อยู่ในพิกัดบล็อก (จุดฐาน base จะถูกวางที่ pos ตอน Insert)
+#[derive(Debug, Clone)]
+pub struct BlockDef {
+    pub name: String,
+    pub base: Point,
+    /// ClipItem = เก็บ layer ทั้งก้อน (ตามชื่อ) ข้ามแท็บ/ไฟล์ได้
+    pub items: Vec<ClipItem>,
+}
+
+/// คุณสมบัติที่วัตถุข้างในบล็อกสืบทอด (None/ปริยาย = ใช้ของ Insert)
+#[derive(Debug, Clone)]
+pub struct LeafAttr {
+    pub layer: Option<String>,
+    pub color: Option<Rgb>,
+    pub style: crate::linestyle::ElementStyle,
+}
+
+/// บล็อกซ้อนบล็อกลึกสุดกี่ชั้น (กันนิยามที่อ้างวนกัน)
+pub const MAX_BLOCK_DEPTH: u8 = 8;
+
+impl BlockDef {
+    /// items อยู่ในพิกัดบล็อก; base = จุดที่จะไปอยู่ตรงจุดวาง
+    pub fn new(name: &str, base: Point, items: Vec<ClipItem>) -> Self {
+        BlockDef { name: name.to_string(), base, items }
+    }
+
+    /// แปลงวัตถุข้างในหนึ่งชิ้นไปพิกัดโลก: กลับด้าน (รอบแกนตั้งผ่านจุดฐาน) → ย่อ/ขยาย → หมุน → ย้ายจุดฐานไปที่ pos
+    pub fn place(&self, d: &ElementData, pos: Point, scale: f64, rotation: f64, flip: bool) -> ElementData {
+        let b = self.base;
+        let mut e = if flip { d.mirrored(b, Point { x: b.x, y: b.y + 1.0 }) } else { d.clone() };
+        if scale.is_finite() && scale > 0.0 && scale != 1.0 {
+            e = e.scaled(b, scale);
+        }
+        if rotation.is_finite() && rotation != 0.0 {
+            e = e.rotated(b, rotation);
+        }
+        e.translate(pos.x - b.x, pos.y - b.y);
+        e
+    }
+
+    /// นิยามนี้ (หรือบล็อกที่ซ้อนอยู่ข้างใน) อ้างถึงบล็อกชื่อ name หรือไม่ (กันอ้างวน)
+    pub fn references(&self, name: &str) -> bool {
+        self.items.iter().any(|it| match &it.data {
+            ElementData::Insert { def, .. } => def.name.eq_ignore_ascii_case(name) || def.references(name),
+            _ => false,
+        })
+    }
 }
 
 impl ElementData {
+    /// วัตถุธรรมดา (ไม่ใช่ Insert) ในพิกัดโลก: Insert ถูกแตกซ้ำจนสุด; วัตถุอื่นคืนตัวมันเอง
+    pub fn leaves(&self) -> Vec<ElementData> {
+        let mut out = Vec::new();
+        self.leaves_into(&mut out, 0);
+        out
+    }
+
+    /// เหมือน leaves แต่ติดคุณสมบัติที่สืบทอดมาด้วย (layer None = ใช้ของ Insert ชั้นนอกสุด)
+    pub fn leaves_attr_into(&self, out: &mut Vec<(ElementData, LeafAttr)>, depth: u8, inherited: &LeafAttr) {
+        match self {
+            ElementData::Insert { def, pos, scale, rotation, flip } => {
+                if depth >= MAX_BLOCK_DEPTH {
+                    return;
+                }
+                for it in &def.items {
+                    let mine = LeafAttr {
+                        layer: if it.layer.name == "0" { inherited.layer.clone() } else { Some(it.layer.name.clone()) },
+                        color: it.color.or(inherited.color),
+                        style: if it.style == crate::linestyle::ElementStyle::default() {
+                            inherited.style.clone()
+                        } else {
+                            it.style.clone()
+                        },
+                    };
+                    def.place(&it.data, *pos, *scale, *rotation, *flip).leaves_attr_into(out, depth + 1, &mine);
+                }
+            }
+            other => out.push((other.clone(), inherited.clone())),
+        }
+    }
+
+    pub fn leaves_into(&self, out: &mut Vec<ElementData>, depth: u8) {
+        match self {
+            ElementData::Insert { def, pos, scale, rotation, flip } => {
+                if depth >= MAX_BLOCK_DEPTH {
+                    return;
+                }
+                for it in &def.items {
+                    def.place(&it.data, *pos, *scale, *rotation, *flip).leaves_into(out, depth + 1);
+                }
+            }
+            other => out.push(other.clone()),
+        }
+    }
+
     pub fn translate(&mut self, dx: f64, dy: f64) {
         match self {
+            ElementData::Insert { pos, .. } => {
+                pos.x += dx;
+                pos.y += dy;
+            }
             ElementData::Line { start, end } | ElementData::Dimension { start, end, .. } => {
                 start.x += dx;
                 start.y += dy;
@@ -118,6 +218,10 @@ impl ElementData {
             p.y = c.y + (p.y - c.y) * k;
         };
         match self {
+            ElementData::Insert { pos, scale, .. } => {
+                sp(pos);
+                *scale *= k;
+            }
             ElementData::Line { start, end } => {
                 sp(start);
                 sp(end);
@@ -147,6 +251,7 @@ impl ElementData {
 
     pub fn ref_point(&self) -> Point {
         match self {
+            ElementData::Insert { pos, .. } => *pos,
             ElementData::Line { start, .. } | ElementData::Dimension { start, .. } => *start,
             ElementData::Circle { center, .. } | ElementData::Arc { center, .. } => *center,
             ElementData::Polyline { points, .. } => {
@@ -173,6 +278,13 @@ impl ElementData {
         let mut out = self.clone();
         let mut moved = false;
         match &mut out {
+            ElementData::Insert { pos, .. } => {
+                if inside(pos) {
+                    moved = true;
+                    pos.x += dx;
+                    pos.y += dy;
+                }
+            }
             ElementData::Line { start, end } | ElementData::Dimension { start, end, .. } => {
                 moved = inside(start) || inside(end);
                 let (s, e) = (mv(start), mv(end));
@@ -237,6 +349,13 @@ impl ElementData {
             y: c.y + (p.x - c.x) * s + (p.y - c.y) * co,
         };
         match self {
+            ElementData::Insert { def, pos, scale, rotation, flip } => ElementData::Insert {
+                def: def.clone(),
+                pos: r(pos),
+                scale: *scale,
+                rotation: *rotation + ang,
+                flip: *flip,
+            },
             ElementData::Line { start, end } => ElementData::Line { start: r(start), end: r(end) },
             ElementData::Circle { center, radius } => {
                 ElementData::Circle { center: r(center), radius: *radius }
@@ -294,6 +413,14 @@ impl ElementData {
         let r = |p: &Point| reflect_point(*p, a, b);
         let phi = (b.y - a.y).atan2(b.x - a.x);
         match self {
+            // สะท้อน = Ref·R(rot)·S·F = R(2φ − rot + π)·S·F′ (F′ = กลับด้านตรงข้ามเดิม)
+            ElementData::Insert { def, pos, scale, rotation, flip } => ElementData::Insert {
+                def: def.clone(),
+                pos: r(pos),
+                scale: *scale,
+                rotation: 2.0 * phi - *rotation + std::f64::consts::PI,
+                flip: !*flip,
+            },
             ElementData::Line { start, end } => ElementData::Line { start: r(start), end: r(end) },
             ElementData::Circle { center, radius } => {
                 ElementData::Circle { center: r(center), radius: *radius }
@@ -375,8 +502,66 @@ impl Layer {
 }
 
 impl DrawingElement {
+    /// Insert → วัตถุธรรมดาข้างใน พร้อมคุณสมบัติ: ของที่อยู่ layer "0"/สี ByLayer/สไตล์ปริยายจะสืบทอดจาก Insert
+    /// ที่เหลือใช้ของตัวเอง (layer ตามชื่อใน layers; ไม่พบ → ใช้ layer ของ Insert); ชนิดอื่นคืนว่าง
+    pub fn insert_children_in(&self, layers: &[Layer]) -> Vec<DrawingElement> {
+        if !matches!(self.data, ElementData::Insert { .. }) {
+            return Vec::new();
+        }
+        let mut leaves = Vec::new();
+        self.data.leaves_attr_into(
+            &mut leaves,
+            0,
+            &LeafAttr { layer: None, color: None, style: crate::linestyle::ElementStyle::default() },
+        );
+        leaves
+            .into_iter()
+            .map(|(data, a)| DrawingElement {
+                id: self.id,
+                is_selected: self.is_selected,
+                layer: a
+                    .layer
+                    .and_then(|n| layers.iter().position(|l| l.name.eq_ignore_ascii_case(&n)))
+                    .unwrap_or(self.layer),
+                color: a.color.or(self.color),
+                style: if a.style == crate::linestyle::ElementStyle::default() {
+                    self.style.clone()
+                } else {
+                    a.style
+                },
+                data,
+            })
+            .collect()
+    }
+
     pub fn bounding_box(&self) -> BoundingBox {
         match &self.data {
+            ElementData::Insert { pos, .. } => {
+                let mut b = BoundingBox { min_x: f64::MAX, min_y: f64::MAX, max_x: f64::MIN, max_y: f64::MIN };
+                for leaf in self.data.leaves() {
+                    let lb = DrawingElement {
+                        id: 0,
+                        is_selected: false,
+                        layer: 0,
+                        color: None,
+                        style: Default::default(),
+                        data: leaf,
+                    }
+                    .bounding_box();
+                    if lb.min_x.is_finite() && lb.max_x.is_finite() && lb.min_y.is_finite() && lb.max_y.is_finite() {
+                        b.min_x = b.min_x.min(lb.min_x);
+                        b.min_y = b.min_y.min(lb.min_y);
+                        b.max_x = b.max_x.max(lb.max_x);
+                        b.max_y = b.max_y.max(lb.max_y);
+                    }
+                }
+                if b.min_x > b.max_x {
+                    // บล็อกว่าง: ใช้จุดวาง
+                    BoundingBox::from_points(pos.x, pos.y, pos.x, pos.y)
+                } else {
+                    b
+                }
+            }
             ElementData::Line { start, end } => {
                 BoundingBox::from_points(start.x, start.y, end.x, end.y)
             }
@@ -453,6 +638,11 @@ impl ElementData {
     /// ระยะจากจุดถึงเส้นจริงของชิ้นงาน (หน่วยโลก)
     pub fn distance_to(&self, p: Point) -> f64 {
         match self {
+            ElementData::Insert { .. } => self
+                .leaves()
+                .iter()
+                .map(|l| l.distance_to(p))
+                .fold(f64::INFINITY, f64::min),
             ElementData::Line { start, end } => dist_point_seg(p, *start, *end),
             ElementData::Circle { center, radius } => {
                 ((p.x - center.x).hypot(p.y - center.y) - radius).abs()
@@ -496,6 +686,7 @@ impl ElementData {
     /// จุดอยู่ในพื้นที่ทึบหรือไม่ (ใช้เลือกด้วยการคลิกข้างใน)
     pub fn fill_contains(&self, p: Point) -> bool {
         match self {
+            ElementData::Insert { .. } => self.leaves().iter().any(|l| l.fill_contains(p)),
             ElementData::Fill { loops, filled: true } => point_in_loops(p, loops),
             ElementData::Hatch { loops, .. } => point_in_loops(p, loops),
             ElementData::Text { pos, height, rotation, text, halign, valign, width } => {
@@ -508,6 +699,7 @@ impl ElementData {
     /// สำหรับ crossing select: ส่วนใดส่วนหนึ่งของเส้นอยู่ในกรอบหรือไม่
     pub fn touches_rect(&self, r: &BoundingBox) -> bool {
         match self {
+            ElementData::Insert { .. } => self.leaves().iter().any(|l| l.touches_rect(r)),
             ElementData::Line { start, end } => seg_hits_rect(*start, *end, r),
             ElementData::Circle { center, radius } => {
                 let nx = center.x.clamp(r.min_x, r.max_x);

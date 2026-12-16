@@ -1,6 +1,8 @@
 //! อ่าน/เขียน DXF (acadrust) <-> ElementData ของ engine
 //! ย้ายมาจาก window.rs เพื่อให้ frontend ทุกตัวใช้ร่วมกัน
-use crate::engine::{ClipItem, ElementData, Point, linear_dimension_geometry};
+use crate::engine::{BlockDef, ClipItem, ElementData, Point, linear_dimension_geometry};
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 use crate::layout::{LayoutSpec, PaperItem};
 
 pub fn spline_points(
@@ -317,11 +319,12 @@ pub struct Imported {
     pub items: Vec<(ElementData, usize, Option<Rgb>, crate::linestyle::ElementStyle)>,
     pub skipped: usize,
     pub layouts: Vec<crate::layout::LayoutSpec>,
+    /// นิยามบล็อกที่ใช้ในไฟล์ (ไว้ลงไลบรารีของแบบ)
+    pub blocks: Vec<std::sync::Arc<crate::engine::BlockDef>>,
 }
 
 pub fn dxf_to_elements(doc: &acadrust::CadDocument) -> Imported {
     use crate::engine::Layer;
-    use acadrust::EntityType;
     use std::collections::HashMap;
     let lt_map = crate::linestyle::linetype_map(doc);
     let global_lt_scale = if doc.header.linetype_scale > 0.0 { doc.header.linetype_scale } else { 1.0 };
@@ -345,21 +348,106 @@ pub fn dxf_to_elements(doc: &acadrust::CadDocument) -> Imported {
         }
     }
 
-    let mut items = Vec::new();
-    let mut skipped = 0usize;
+    let mut st = ConvState {
+        layers,
+        index,
+        lt_map,
+        global_lt_scale,
+        items: Vec::new(),
+        skipped: 0,
+        defs: HashMap::new(),
+        building: HashSet::new(),
+        lib: Vec::new(),
+    };
+    // DIMENSION และ INSERT ที่ทำเป็นบล็อกอ้างอิงไม่ได้ ถูกแตกเป็นวัตถุธรรมดาก่อน (INSERT ที่ทำได้คงไว้เป็น ElementData::Insert)
+    let flat = crate::blocks::flatten_model_space_keeping(doc, &|i| {
+        crate::blocks::block_insert_params(doc, i).is_some()
+    });
+    convert_entities(doc, &flat, &mut st);
+    let ConvState { layers, items, skipped, lib, .. } = st;
+    let mut layouts = crate::layout::read_layouts(doc);
+    read_paper_items(doc, &mut layouts);
+    Imported { layers, items, skipped, layouts, blocks: lib }
+}
 
-    // INSERT (ซ้อนได้) และ DIMENSION ถูกแตกเป็นวัตถุธรรมดาก่อน
-    let flat = crate::blocks::flatten_model_space(doc);
-    for e in &flat {
+/// สถานะระหว่างแปลงเอนทิตี DXF → ElementData (ใช้ร่วมกันระหว่างโมเดลกับนิยามบล็อก)
+struct ConvState {
+    layers: Vec<crate::engine::Layer>,
+    index: HashMap<String, usize>,
+    lt_map: HashMap<String, crate::linestyle::Lt>,
+    global_lt_scale: f64,
+    items: Vec<(ElementData, usize, Option<Rgb>, crate::linestyle::ElementStyle)>,
+    skipped: usize,
+    /// ชื่อบล็อก (ตัวเล็ก) → นิยามที่สร้างแล้ว
+    defs: HashMap<String, Option<Arc<BlockDef>>>,
+    /// บล็อกที่กำลังสร้าง (กันอ้างวน)
+    building: HashSet<String>,
+    lib: Vec<Arc<BlockDef>>,
+}
+
+/// สร้างนิยามบล็อกจากเอนทิตีในไฟล์ (แคชตามชื่อ); None = ไม่พบ/อ้างวน/ซ้อนลึกเกิน
+fn block_def_for(doc: &acadrust::CadDocument, name: &str, st: &mut ConvState) -> Option<Arc<BlockDef>> {
+    use acadrust::EntityType;
+    let key = name.to_lowercase();
+    if let Some(d) = st.defs.get(&key) {
+        return d.clone();
+    }
+    if st.building.len() >= crate::engine::MAX_BLOCK_DEPTH as usize || !st.building.insert(key.clone()) {
+        return None;
+    }
+    let br = doc.block_records.get(name)?;
+    let base = Point { x: br.base_point.x, y: br.base_point.y };
+    let ents: Vec<EntityType> = doc
+        .entities_in_block(name)
+        .filter(|e| {
+            !matches!(
+                e,
+                EntityType::Block(_) | EntityType::BlockEnd(_) | EntityType::AttributeDefinition(_)
+            )
+        })
+        .cloned()
+        .collect();
+    let mut flat = Vec::new();
+    for e in &ents {
+        crate::blocks::flatten_entity_keeping(
+            doc,
+            e,
+            &|i| crate::blocks::block_insert_params(doc, i).is_some(),
+            &mut flat,
+        );
+    }
+    let saved = std::mem::take(&mut st.items);
+    convert_entities(doc, &flat, st);
+    let made = std::mem::replace(&mut st.items, saved);
+    st.building.remove(&key);
+    let items: Vec<ClipItem> = made
+        .into_iter()
+        .map(|(data, li, color, style)| ClipItem {
+            layer: st.layers.get(li).cloned().unwrap_or_else(|| crate::engine::Layer::new("0", (255, 255, 255))),
+            color,
+            style,
+            data,
+        })
+        .collect();
+    let def = Arc::new(BlockDef::new(&br.name, base, items));
+    st.defs.insert(key, Some(def.clone()));
+    st.lib.push(def.clone());
+    Some(def)
+}
+
+/// แปลงเอนทิตีเป็นวัตถุของ engine (ผลลง st.items)
+fn convert_entities(doc: &acadrust::CadDocument, ents: &[acadrust::EntityType], st: &mut ConvState) {
+    use acadrust::EntityType;
+    for e in ents {
         let c = e.common();
         let lname = if c.layer.is_empty() { "0" } else { c.layer.as_str() };
-        let li = *index.entry(lname.to_lowercase()).or_insert_with(|| {
-            layers.push(Layer::new(lname, (255, 255, 255)));
-            layers.len() - 1
+        let li = *st.index.entry(lname.to_lowercase()).or_insert_with(|| {
+            st.layers.push(crate::engine::Layer::new(lname, (255, 255, 255)));
+            st.layers.len() - 1
         });
         // ByLayer / ByBlock → None (ใช้สีของ layer), Index / Rgb → สีของวัตถุเอง
         let col = c.color.rgb();
-        let style = crate::linestyle::entity_style(c, &lt_map, global_lt_scale);
+        let style = crate::linestyle::entity_style(c, &st.lt_map, st.global_lt_scale);
 
         let mut out: Vec<ElementData> = Vec::new();
         match e {
@@ -397,7 +485,7 @@ pub fn dxf_to_elements(doc: &acadrust::CadDocument) -> Imported {
                     });
                 match pts {
                     Some(points) => out.push(ElementData::Polyline { points, closed: false }),
-                    None => skipped += 1,
+                    None => st.skipped += 1,
                 }
             }
             EntityType::Ellipse(el) if crate::blocks::ellipse_round(el).is_some() => {
@@ -417,27 +505,39 @@ pub fn dxf_to_elements(doc: &acadrust::CadDocument) -> Imported {
             EntityType::Solid(s) => out.push(fill_from_solid(s)),
             EntityType::Hatch(h) => match fill_from_hatch(h) {
                 Some(d) => out.push(d),
-                None => skipped += 1,
+                None => st.skipped += 1,
             },
 
             EntityType::Text(t) => match crate::text::from_dxf_text(t) {
                 Some(d) => out.push(d),
-                None => skipped += 1,
+                None => st.skipped += 1,
             },
             EntityType::MText(m) => match crate::text::from_dxf_mtext(m) {
                 Some(d) => out.push(d),
-                None => skipped += 1,
+                None => st.skipped += 1,
             },
 
-            _ => skipped += 1,
+            EntityType::Insert(ins) => {
+                let made = crate::blocks::block_insert_params(doc, ins).and_then(|(scale, flip)| {
+                    block_def_for(doc, &ins.block_name, st).map(|def| ElementData::Insert {
+                        def,
+                        pos: Point { x: ins.insert_point.x, y: ins.insert_point.y },
+                        scale,
+                        rotation: ins.rotation,
+                        flip,
+                    })
+                });
+                match made {
+                    Some(d) => out.push(d),
+                    None => st.skipped += 1,
+                }
+            }
+            _ => st.skipped += 1,
         }
         for data in out {
-            items.push((data, li, col, style.clone()));
+            st.items.push((data, li, col, style.clone()));
         }
     }
-    let mut layouts = crate::layout::read_layouts(doc);
-    read_paper_items(doc, &mut layouts);
-    Imported { layers, items, skipped, layouts }
 }
 
 pub fn to_ac_color(c: Rgb) -> acadrust::Color {
@@ -448,46 +548,100 @@ pub fn to_ac_color(c: Rgb) -> acadrust::Color {
     }
 }
 
-pub fn engine_to_dxf_bytes(data: &crate::engine::Engine) -> Result<Vec<u8>, String> {
-    use acadrust::entities::{
-        Arc, BoundaryEdge, BoundaryPath, Circle, Hatch, Line, LwPolyline, LwVertex, PolylineEdge, Solid,
-    };
-    use acadrust::tables::Layer as AcLayer;
-    use acadrust::{CadDocument, DxfWriter, EntityType, Vector2, Vector3};
-
-    let mut doc = CadDocument::new();
-
-    crate::linestyle::ensure_linetypes(
-        &mut doc,
-        data.layers
-            .iter()
-            .filter_map(|l| l.linetype.as_ref())
-            .chain(data.history.iter().filter_map(|e| e.style.linetype.as_ref())),
-    );
-
-    // ตาราง layer ("0" มีอยู่แล้วในไฟล์ใหม่ → แก้ของเดิม ไม่เพิ่มซ้ำ)
-    for l in &data.layers {
-        if let Some(ex) = doc.layers.get_mut(&l.name) {
-            ex.color = to_ac_color(l.color);
-            ex.flags.off = !l.visible;
-            ex.flags.locked = l.locked;
-            ex.line_weight = crate::linestyle::to_ac_weight(l.weight);
-            ex.line_type = crate::linestyle::ac_linetype_name(&l.linetype);
-        } else {
-            let mut nl = AcLayer::new(l.name.clone());
-            nl.color = to_ac_color(l.color);
-            nl.flags.off = !l.visible;
-            nl.flags.locked = l.locked;
-            nl.line_weight = crate::linestyle::to_ac_weight(l.weight);
-            nl.line_type = crate::linestyle::ac_linetype_name(&l.linetype);
-            doc.layers.add(nl)?;
+/// รวบรวมนิยามบล็อกที่ใช้ (รวมที่ซ้อนอยู่ข้างใน, ของที่ถูกอ้างถึงก่อน) พร้อมตั้งชื่อไม่ซ้ำ
+/// (นิยามคนละตัวที่ชื่อชนกัน เช่น วางข้ามแท็บ จะได้ชื่อ _2, _3) คีย์ของ map = ตำแหน่ง Arc
+fn collect_block_defs(data: &crate::engine::Engine) -> (Vec<(String, Arc<BlockDef>)>, HashMap<usize, String>) {
+    fn visit(
+        def: &Arc<BlockDef>,
+        depth: u8,
+        order: &mut Vec<(String, Arc<BlockDef>)>,
+        names: &mut HashMap<usize, String>,
+        used: &mut HashSet<String>,
+    ) {
+        let key = Arc::as_ptr(def) as usize;
+        if names.contains_key(&key) || depth >= crate::engine::MAX_BLOCK_DEPTH {
+            return;
+        }
+        for it in &def.items {
+            if let ElementData::Insert { def: inner, .. } = &it.data {
+                visit(inner, depth + 1, order, names, used);
+            }
+        }
+        if names.contains_key(&key) {
+            return; // อ้างวน
+        }
+        let mut name = def.name.clone();
+        let mut n = 2;
+        while !used.insert(name.to_lowercase()) {
+            name = format!("{}_{}", def.name, n);
+            n += 1;
+        }
+        names.insert(key, name.clone());
+        order.push((name, def.clone()));
+    }
+    let mut order = Vec::new();
+    let mut names = HashMap::new();
+    let mut used = HashSet::new();
+    for b in &data.blocks {
+        visit(b, 0, &mut order, &mut names, &mut used);
+    }
+    for el in data.get_all_elements() {
+        if let ElementData::Insert { def, .. } = &el.data {
+            visit(def, 0, &mut order, &mut names, &mut used);
         }
     }
+    (order, names)
+}
 
-    for el in data.get_all_elements() {
-        let layer_name = data.layers[el.layer].name.clone();
-        let color = el.color.map(to_ac_color);
-        let style = el.style.clone();
+/// เขียนนิยามบล็อกหนึ่งตัว (BLOCK_RECORD + เอนทิตีข้างใน) ลง doc
+fn write_block_def(
+    doc: &mut acadrust::CadDocument,
+    name: &str,
+    def: &BlockDef,
+    names: &HashMap<usize, String>,
+) -> Result<(), String> {
+    use acadrust::tables::{BlockRecord, Layer as AcLayer};
+    use acadrust::Vector3;
+    let mut br = BlockRecord::new(name);
+    br.base_point = Vector3::new(def.base.x, def.base.y, 0.0);
+    br.handle = doc.allocate_handle();
+    br.block_entity_handle = doc.allocate_handle();
+    br.block_end_handle = doc.allocate_handle();
+    let handle = br.handle;
+    doc.block_records.add(br).map_err(|e| e.to_string())?;
+    for it in &def.items {
+        if !doc.layers.contains(&it.layer.name) {
+            let mut nl = AcLayer::new(it.layer.name.clone());
+            nl.color = to_ac_color(it.layer.color);
+            nl.flags.off = !it.layer.visible;
+            nl.flags.locked = it.layer.locked;
+            nl.line_weight = crate::linestyle::to_ac_weight(it.layer.weight);
+            nl.line_type = crate::linestyle::ac_linetype_name(&it.layer.linetype);
+            doc.layers.add(nl).map_err(|e| e.to_string())?;
+        }
+        write_element(doc, &it.layer.name, it.color, &it.style, &it.data, Some(handle), names)?;
+    }
+    Ok(())
+}
+
+/// เขียนวัตถุหนึ่งชิ้นลง doc (owner = Some(handle ของ block record) → เขียนเข้านิยามบล็อก ไม่ใช่ model space)
+fn write_element(
+    doc: &mut acadrust::CadDocument,
+    layer_name: &str,
+    color: Option<Rgb>,
+    style: &crate::linestyle::ElementStyle,
+    data: &ElementData,
+    owner: Option<acadrust::Handle>,
+    names: &HashMap<usize, String>,
+) -> Result<(), String> {
+    use acadrust::entities::{
+        Arc as AcArc, BoundaryEdge, BoundaryPath, Circle, Hatch, Line, LwPolyline, LwVertex, PolylineEdge, Solid,
+    };
+    use acadrust::{EntityType, Vector2, Vector3};
+    {
+        let layer_name = layer_name.to_string();
+        let color = color.map(to_ac_color);
+        let style = style.clone();
         let mut push = |mut e: EntityType| -> Result<(), String> {
             {
                 let c = e.common_mut();
@@ -503,6 +657,9 @@ pub fn engine_to_dxf_bytes(data: &crate::engine::Engine) -> Result<Vec<u8>, Stri
                 }
                 c.linetype_scale = style.lt_scale;
             }
+            if let Some(h) = owner {
+                e.common_mut().owner_handle = h;
+            }
             doc.add_entity(e).map(|_| ()).map_err(|e| e.to_string())
         };
         let line = |a: Point, b: Point| {
@@ -512,7 +669,7 @@ pub fn engine_to_dxf_bytes(data: &crate::engine::Engine) -> Result<Vec<u8>, Stri
             EntityType::Line(l)
         };
 
-        match &el.data {
+        match data {
             ElementData::Line { start, end } => push(line(*start, *end))?,
             ElementData::Circle { center, radius } => push(EntityType::Circle(
                 Circle::from_center_radius(Vector3::new(center.x, center.y, 0.0), *radius),
@@ -526,7 +683,7 @@ pub fn engine_to_dxf_bytes(data: &crate::engine::Engine) -> Result<Vec<u8>, Stri
             }
             // acadrust เก็บมุม Arc เป็นเรเดียนเหมือนเรา (DxfWriter แปลงเป็นองศาเอง)
             ElementData::Arc { center, radius, start_angle, end_angle } => {
-                push(EntityType::Arc(Arc::from_center_radius_angles(
+                push(EntityType::Arc(AcArc::from_center_radius_angles(
                     Vector3::new(center.x, center.y, 0.0),
                     *radius,
                     *start_angle,
@@ -585,7 +742,68 @@ pub fn engine_to_dxf_bytes(data: &crate::engine::Engine) -> Result<Vec<u8>, Stri
                 p.is_closed = *closed;
                 push(EntityType::LwPolyline(p))?
             }
+            ElementData::Insert { def, pos, scale, rotation, flip } => {
+                // นิยามที่ไม่อยู่ในตารางชื่อ (ซ้อนลึกเกิน/อ้างวน) → ข้าม
+                if let Some(name) = names.get(&(Arc::as_ptr(def) as usize)) {
+                    let mut ins = acadrust::entities::Insert::new(name.clone(), Vector3::new(pos.x, pos.y, 0.0));
+                    ins.set_x_scale(if *flip { -*scale } else { *scale });
+                    ins.set_y_scale(*scale);
+                    ins.set_z_scale(*scale);
+                    ins.rotation = *rotation;
+                    push(EntityType::Insert(ins))?
+                }
+            }
         }
+
+    }
+    Ok(())
+}
+
+pub fn engine_to_dxf_bytes(data: &crate::engine::Engine) -> Result<Vec<u8>, String> {
+    use acadrust::tables::Layer as AcLayer;
+    use acadrust::{CadDocument, DxfWriter};
+
+    let mut doc = CadDocument::new();
+
+    let (defs, names) = collect_block_defs(data);
+    let block_lts: Vec<&crate::linestyle::Lt> = defs
+        .iter()
+        .flat_map(|(_, d)| d.items.iter())
+        .flat_map(|i| i.style.linetype.as_ref().into_iter().chain(i.layer.linetype.as_ref()))
+        .collect();
+    crate::linestyle::ensure_linetypes(
+        &mut doc,
+        data.layers
+            .iter()
+            .filter_map(|l| l.linetype.as_ref())
+            .chain(data.history.iter().filter_map(|e| e.style.linetype.as_ref()))
+            .chain(block_lts),
+    );
+
+    // ตาราง layer ("0" มีอยู่แล้วในไฟล์ใหม่ → แก้ของเดิม ไม่เพิ่มซ้ำ)
+    for l in &data.layers {
+        if let Some(ex) = doc.layers.get_mut(&l.name) {
+            ex.color = to_ac_color(l.color);
+            ex.flags.off = !l.visible;
+            ex.flags.locked = l.locked;
+            ex.line_weight = crate::linestyle::to_ac_weight(l.weight);
+            ex.line_type = crate::linestyle::ac_linetype_name(&l.linetype);
+        } else {
+            let mut nl = AcLayer::new(l.name.clone());
+            nl.color = to_ac_color(l.color);
+            nl.flags.off = !l.visible;
+            nl.flags.locked = l.locked;
+            nl.line_weight = crate::linestyle::to_ac_weight(l.weight);
+            nl.line_type = crate::linestyle::ac_linetype_name(&l.linetype);
+            doc.layers.add(nl)?;
+        }
+    }
+
+    for (name, def) in &defs {
+        write_block_def(&mut doc, name, def, &names)?;
+    }
+    for el in data.get_all_elements() {
+        write_element(&mut doc, &data.layers[el.layer].name, el.color, &el.style, &el.data, None, &names)?;
     }
 
     crate::layout::write_layouts(&mut doc, &data.layouts)?;
@@ -602,7 +820,20 @@ pub fn write_paper_items(doc: &mut acadrust::CadDocument, specs: &[LayoutSpec]) 
             continue;
         }
         let mut e = crate::engine::Engine::new();
-        let clips: Vec<ClipItem> = sp.items.iter().map(|p| p.item.clone()).collect();
+        // บล็อกอ้างอิงใช้ใน paper space ไม่ได้ (นิยามอยู่ฝั่งโมเดล) → แตกเป็นวัตถุธรรมดา
+        let clips: Vec<ClipItem> = sp
+            .items
+            .iter()
+            .flat_map(|p| {
+                let it = &p.item;
+                it.data.leaves().into_iter().map(move |data| ClipItem {
+                    layer: it.layer.clone(),
+                    color: it.color,
+                    style: it.style.clone(),
+                    data,
+                })
+            })
+            .collect();
         e.paste_items(&clips, 0.0, 0.0);
         let bytes = engine_to_dxf_bytes(&e)?;
         let tmp = acadrust::DxfReader::from_reader(std::io::Cursor::new(bytes))

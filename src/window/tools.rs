@@ -327,6 +327,12 @@ impl DraftingWindow {
             (&imp.btn_copy, DrawingMode::CopyBase),
         ];
 
+        if matches!(mode, DrawingMode::BlockBase | DrawingMode::InsertAt) {
+            imp.btn_blocks.add_css_class("tool-active");
+        } else {
+            imp.btn_blocks.remove_css_class("tool-active");
+        }
+
         for (btn, m) in buttons {
             // ระหว่างลากย้าย (Move) ถือว่ายังอยู่ใน Select
             let active = m == mode || (m == DrawingMode::Select && mode == DrawingMode::Move);

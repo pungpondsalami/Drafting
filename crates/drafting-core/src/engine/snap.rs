@@ -79,8 +79,22 @@ impl Engine {
             }
         };
 
+        // Insert → จับจุดของวัตถุข้างใน
+        let mut leaf_store: Vec<ElementData> = Vec::new();
+        for d in &elems {
+            if matches!(d, ElementData::Insert { .. }) {
+                d.leaves_into(&mut leaf_store, 0);
+            }
+        }
+        let elems: Vec<&ElementData> = elems
+            .into_iter()
+            .filter(|d| !matches!(d, ElementData::Insert { .. }))
+            .chain(leaf_store.iter())
+            .collect();
+
         for data in &elems {
             match data {
+                ElementData::Insert { .. } => {}
                 ElementData::Line { start, end } => {
                     consider(*start, SnapKind::Endpoint);
                     consider(*end, SnapKind::Endpoint);

@@ -207,6 +207,7 @@ impl DraftingWindow {
                 DrawingMode::Trim => {}
                 DrawingMode::Extend => {}
                 DrawingMode::Hatch | DrawingMode::Text => {}
+                DrawingMode::BlockBase | DrawingMode::InsertAt => {}
                 DrawingMode::Fillet | DrawingMode::Chamfer => {}
                 DrawingMode::Break | DrawingMode::PrintWindow => {}
                 DrawingMode::Rectangle => {
@@ -665,6 +666,21 @@ impl DraftingWindow {
             let _ = cr.stroke();
         }
 
+        // --- Insert ghost ---
+        if imp.current_mode.get() == DrawingMode::InsertAt {
+            let params = imp.insert_params.borrow().clone();
+            if let Some((name, scale, rot)) = params {
+                let ghosts = d.insert_preview(&name, Point { x: sn_x, y: sn_y }, scale, rot.to_radians());
+                cr.new_path();
+                cr.set_source_rgba(1.0, 0.5, 0.0, 0.8);
+                cr.set_line_width(1.5);
+                for g in &ghosts {
+                    trace_ghost(cr, cam, g);
+                }
+                let _ = cr.stroke();
+            }
+        }
+
         // --- Mirror ghost ---
         if imp.current_mode.get() == DrawingMode::Mirror {
             if let Some((ax, ay)) = imp.start_pos.get() {
@@ -934,6 +950,8 @@ impl DraftingWindow {
             DrawingMode::Area => "AREA",
             DrawingMode::MoveBase => "MOVE",
             DrawingMode::CopyBase => "COPY",
+            DrawingMode::BlockBase => "BLOCK",
+            DrawingMode::InsertAt => "INSERT",
             DrawingMode::PrintWindow => {
                 if imp.zoom_window.get() { "ZOOM WINDOW" } else { "PRINT WINDOW" }
             }
@@ -994,6 +1012,10 @@ impl DraftingWindow {
             } else {
                 "  click second point".to_string()
             }
+        } else if imp.current_mode.get() == DrawingMode::BlockBase {
+            "  click the base point".to_string()
+        } else if imp.current_mode.get() == DrawingMode::InsertAt {
+            "  click insertion point | Esc: finish".to_string()
         } else if imp.current_mode.get() == DrawingMode::Area {
             "  click inside a closed object (circle, closed polyline, hatch)".to_string()
         } else if matches!(imp.current_mode.get(), DrawingMode::MoveBase | DrawingMode::CopyBase) {
@@ -1310,6 +1332,13 @@ pub(super) fn trace_element(cr: &gtk::cairo::Context, cam: &crate::engine::Camer
                 if *closed {
                     cr.close_path();
                 }
+            }
+        }
+
+        // บล็อก: วาดวัตถุข้างในทีละชิ้น (leaves ไม่มี Insert จึงไม่วนซ้ำ)
+        ElementData::Insert { .. } => {
+            for leaf in data.leaves() {
+                trace_ghost(cr, cam, &leaf);
             }
         }
 

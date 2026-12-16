@@ -271,7 +271,7 @@ impl Engine {
         let ids: std::collections::HashSet<u64> = self
             .history
             .iter()
-            .filter(|e| e.is_selected && matches!(e.data, ElementData::Polyline { .. }))
+            .filter(|e| e.is_selected && matches!(e.data, ElementData::Polyline { .. } | ElementData::Insert { .. }))
             .map(|e| e.id)
             .collect();
         if ids.is_empty() {
@@ -288,6 +288,26 @@ impl Engine {
                     if (a.x - b.x).hypot(a.y - b.y) > 1e-12 {
                         news.push((el.layer, el.color, el.style.clone(), ElementData::Line { start: a, end: b }));
                     }
+                }
+            }
+        }
+        // Insert → วัตถุข้างในหนึ่งชั้น (บล็อกซ้อนยังเป็น Insert) ของที่อยู่ layer 0/ByLayer สืบทอดจาก Insert
+        let inserts: Vec<DrawingElement> = self
+            .history
+            .iter()
+            .filter(|e| ids.contains(&e.id) && matches!(e.data, ElementData::Insert { .. }))
+            .cloned()
+            .collect();
+        for el in &inserts {
+            if let ElementData::Insert { def, pos, scale, rotation, flip } = &el.data {
+                for it in &def.items {
+                    let li = if it.layer.name == "0" { el.layer } else { self.layer_index_or_add(&it.layer) };
+                    let style = if it.style == crate::linestyle::ElementStyle::default() {
+                        el.style.clone()
+                    } else {
+                        it.style.clone()
+                    };
+                    news.push((li, it.color.or(el.color), style, def.place(&it.data, *pos, *scale, *rotation, *flip)));
                 }
             }
         }

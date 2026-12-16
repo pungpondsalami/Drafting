@@ -11,6 +11,7 @@ use crate::text::{self, HAlign, VAlign};
 use crate::hatch::{self, HatchSpec};
 
 mod annotate;
+mod block_ops;
 mod camera;
 mod dimension;
 mod edit;
@@ -75,6 +76,8 @@ pub struct Engine {
     zoom_cap_key: (usize, u64),
     /// จุดอ้างอิงของ Perpendicular / Tangent (window ตั้งทุกครั้งก่อน snap)
     pub snap_from: std::cell::Cell<Option<Point>>,
+    /// ไลบรารีบล็อกของแบบนี้ (Insert แต่ละชิ้นถือ Arc ของนิยามเอง; ตัวนี้ไว้ให้เลือกชื่อ/บันทึกลงไฟล์)
+    pub blocks: Vec<std::sync::Arc<BlockDef>>,
 }
 
 impl Engine {
@@ -114,6 +117,7 @@ impl Engine {
             index_stale: false,
             zoom_cap_key: (usize::MAX, 0),
             snap_from: std::cell::Cell::new(None),
+            blocks: Vec::new(),
         }
     }
 

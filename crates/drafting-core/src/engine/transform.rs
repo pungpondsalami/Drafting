@@ -411,6 +411,25 @@ impl Engine {
                         ElementData::Dimension { .. } | ElementData::Hatch { .. } => {
                             // Skip dimension in array preview for now
                         }
+                        ElementData::Insert { .. } => {
+                            // บล็อก: แสดงเป็นกรอบรอบวัตถุ
+                            let b = el.bounding_box();
+                            let pts = [
+                                (b.min_x, b.min_y),
+                                (b.max_x, b.min_y),
+                                (b.max_x, b.max_y),
+                                (b.min_x, b.max_y),
+                            ]
+                            .iter()
+                            .map(|&(x, y)| self.camera.world_to_screen(x + offset_x, y + offset_y))
+                            .collect();
+                            previews.push(RenderCommand::Polyline {
+                                points: pts,
+                                closed: true,
+                                is_selected: true,
+                                color: (1.0, 1.0, 1.0),
+                            });
+                        }
                         ElementData::Text { pos, height, rotation, text, halign, valign, width } => {
                             let p = self.camera.world_to_screen(pos.x + offset_x, pos.y + offset_y);
                             previews.push(RenderCommand::Text {

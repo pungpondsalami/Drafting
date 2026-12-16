@@ -706,6 +706,34 @@
                                 <property name="tooltip-text">Extend (Shift in Trim mode)</property>
                               </object>
                             </child>
+                            <child>
+                              <object class="GtkMenuButton" id="btn_blocks">
+                                <property name="icon-name">group-symbolic</property>
+                                <property name="tooltip-text">Blocks: Make (B), Insert (I)</property>
+                                <property name="direction">left</property>
+                                <property name="popover">
+                                  <object class="GtkPopover">
+                                    <child>
+                                      <object class="GtkBox">
+                                        <property name="orientation">vertical</property>
+                                        <child>
+                                          <object class="GtkButton" id="btn_b_make">
+                                            <property name="label">Make block (B)</property>
+                                            <property name="has-frame">false</property>
+                                          </object>
+                                        </child>
+                                        <child>
+                                          <object class="GtkButton" id="btn_b_insert">
+                                            <property name="label">Insert block (I)</property>
+                                            <property name="has-frame">false</property>
+                                          </object>
+                                        </child>
+                                      </object>
+                                    </child>
+                                  </object>
+                                </property>
+                              </object>
+                            </child>
                           </object>
                         </child>
                       </object>
@@ -1058,3 +1086,4 @@
     </property>
   </template>
 </interface>
+

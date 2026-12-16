@@ -398,6 +398,7 @@ impl DraftingWindow {
                 d.dirty = false;
                 d.skipped = skipped;
                 d.layouts = imported.layouts;
+                d.blocks = imported.blocks;
                 if let Some((_, orig)) = &restore {
                     // กู้คืนแล้ว: ยังไม่เซฟลงไฟล์จริง → ถือว่ามีงานค้าง และใช้ไฟล์สำรองเดิมต่อ
                     d.file_path = orig.clone();

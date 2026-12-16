@@ -1107,6 +1107,42 @@ impl DraftingWindow {
                             }
                         }
 
+                        DrawingMode::BlockBase => {
+                            let (sx, sy, _) = d.get_input_snap(
+                                wx,
+                                wy,
+                                imp.snap_enabled.get(),
+                                &imp.snap_settings.get(),
+                            );
+                            let name = imp.block_name.borrow().clone();
+                            *imp.offset_msg.borrow_mut() = match d.make_block(&name, Point { x: sx, y: sy }) {
+                                Ok(_) => format!("Block \"{}\" created", name),
+                                Err(e) => e,
+                            };
+                            imp.current_mode.set(DrawingMode::Select);
+                        }
+
+                        DrawingMode::InsertAt => {
+                            let (sx, sy, _) = d.get_input_snap(
+                                wx,
+                                wy,
+                                imp.snap_enabled.get(),
+                                &imp.snap_settings.get(),
+                            );
+                            let params = imp.insert_params.borrow().clone();
+                            match params {
+                                Some((name, scale, rot)) => {
+                                    if let Err(e) =
+                                        d.insert_block(&name, Point { x: sx, y: sy }, scale, rot.to_radians())
+                                    {
+                                        *imp.offset_msg.borrow_mut() = e;
+                                        imp.current_mode.set(DrawingMode::Select);
+                                    }
+                                }
+                                None => imp.current_mode.set(DrawingMode::Select),
+                            }
+                        }
+
                         DrawingMode::Move => {}
                     }
                 }

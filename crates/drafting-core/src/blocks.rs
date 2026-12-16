@@ -4,7 +4,7 @@
 // ใช้ของ acadrust ส่วนไฟล์นี้ดูแลเรื่องที่มันทำให้ไม่ตรงกับโครงสร้างของเรา
 
 use crate::engine::{ElementData, Point};
-use acadrust::entities::{Arc, Circle, Dimension, Ellipse, Entity, Insert};
+use acadrust::entities::{Arc, Circle, Dimension, Ellipse, Insert};
 use acadrust::types::{Matrix4, Transform};
 use acadrust::{CadDocument, EntityType};
 use std::f64::consts::{PI, TAU};
@@ -108,14 +108,30 @@ pub fn circle_element(c: &Circle) -> ElementData {
 
 /// พื้นที่โมเดลทั้งหมดหลังแตก INSERT (ซ้อนได้) และ DIMENSION แล้ว
 pub fn flatten_model_space(doc: &CadDocument) -> Vec<EntityType> {
+    flatten_model_space_keeping(doc, &|_| false)
+}
+
+/// เหมือน flatten_model_space แต่ INSERT ที่ keep(ins) = true ไม่ถูกแตก (เก็บเป็นบล็อกอ้างอิง)
+pub fn flatten_model_space_keeping(doc: &CadDocument, keep: &dyn Fn(&Insert) -> bool) -> Vec<EntityType> {
     let mut out = Vec::new();
     for e in doc.model_space_entities() {
-        flatten_into(doc, e, 0, &mut out);
+        flatten_into(doc, e, 0, keep, &mut out);
     }
     out
 }
 
-fn flatten_into(doc: &CadDocument, e: &EntityType, depth: u8, out: &mut Vec<EntityType>) {
+/// แตก INSERT/DIMENSION ของเอนทิตีเดียว (ใช้กับของข้างในนิยามบล็อก)
+pub fn flatten_entity_keeping(doc: &CadDocument, e: &EntityType, keep: &dyn Fn(&Insert) -> bool, out: &mut Vec<EntityType>) {
+    flatten_into(doc, e, 0, keep, out);
+}
+
+fn flatten_into(doc: &CadDocument, e: &EntityType, depth: u8, keep: &dyn Fn(&Insert) -> bool, out: &mut Vec<EntityType>) {
+    if let EntityType::Insert(ins) = e {
+        if keep(ins) {
+            out.push(e.clone());
+            return;
+        }
+    }
     let children = match e {
         EntityType::Insert(ins) if depth < MAX_DEPTH => explode_insert(doc, ins),
         EntityType::Dimension(d) if depth < MAX_DEPTH => dimension_entities(doc, d),
@@ -124,11 +140,35 @@ fn flatten_into(doc: &CadDocument, e: &EntityType, depth: u8, out: &mut Vec<Enti
     match children {
         Some(list) => {
             for c in &list {
-                flatten_into(doc, c, depth + 1, out);
+                flatten_into(doc, c, depth + 1, keep, out);
             }
         }
         // ธรรมดา หรือแตกไม่ได้ (ไม่มีบล็อก/ลึกเกิน): ส่งต่อตามเดิม
         // INSERT/DIMENSION ที่ค้างอยู่จะไปตกที่ `_ => skipped += 1` ให้นับเป็นวัตถุที่ข้าม
         None => out.push(e.clone()),
     }
+}
+
+/// INSERT ที่ทำเป็นบล็อกอ้างอิง (ElementData::Insert) ได้: Some((สเกล, กลับด้านซ้าย-ขวา))
+/// เงื่อนไข: ชื่อปกติ (ไม่ใช่ *D/*U) มีนิยามอยู่ ไม่ใช่ MINSERT สเกลเท่ากันทั้ง X/Y (X ติดลบ = กลับด้าน) และไม่มี normal กลับด้าน
+/// ที่เหลือยังแตกเป็นวัตถุธรรมดาเหมือนเดิม
+pub fn block_insert_params(doc: &CadDocument, ins: &Insert) -> Option<(f64, bool)> {
+    let name = ins.block_name.as_str();
+    if name.is_empty() || name.starts_with('*') || doc.block_records.get(name).is_none() {
+        return None;
+    }
+    if ins.column_count > 1 || ins.row_count > 1 {
+        return None;
+    }
+    let (sx, sy) = (ins.x_scale(), ins.y_scale());
+    if !(sx.is_finite() && sy.is_finite() && sy > 1e-9) || (sx.abs() - sy).abs() > 1e-9 * sy.max(1.0) {
+        return None;
+    }
+    if (ins.normal.z - 1.0).abs() > 1e-9 || ins.normal.x.abs() > 1e-9 || ins.normal.y.abs() > 1e-9 {
+        return None;
+    }
+    if !ins.insert_point.x.is_finite() || !ins.insert_point.y.is_finite() || !ins.rotation.is_finite() {
+        return None;
+    }
+    Some((sy, sx < 0.0))
 }

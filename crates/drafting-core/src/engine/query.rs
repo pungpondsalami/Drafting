@@ -90,6 +90,15 @@ impl Engine {
                     }
                     s
                 }
+                ElementData::Insert { def, pos, scale, rotation, flip } => format!(
+                    "BLOCK  \"{}\"  at ({}, {})  scale {}  rotation {}°{}",
+                    def.name,
+                    f(pos.x),
+                    f(pos.y),
+                    f(*scale),
+                    f(rotation.to_degrees().rem_euclid(360.0)),
+                    if *flip { "  mirrored" } else { "" }
+                ),
                 ElementData::Dimension { start, end, .. } => {
                     format!("DIMENSION  {}", f((end.x - start.x).hypot(end.y - start.y)))
                 }
