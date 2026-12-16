@@ -59,7 +59,7 @@ impl DraftingWindow {
                             return;
                         }
                     };
-                    if obj.with_engine(|d| d.block_def(&name).is_some()).unwrap_or(false) {
+                    if obj.with_engine(|d| d.block_name_taken(&name)).unwrap_or(false) {
                         obj.toast(&format!("Block \"{}\" already exists", name));
                         return;
                     }

@@ -65,12 +65,29 @@ impl Engine {
         v
     }
 
+    /// มี Insert ในแบบที่ใช้บล็อกชื่อนี้อยู่ไหม (รวมบล็อกซ้อน)
+    fn block_in_use(&self, name: &str) -> bool {
+        self.history.iter().any(|e| match &e.data {
+            ElementData::Insert { def, .. } => def.name.eq_ignore_ascii_case(name) || def.references(name),
+            _ => false,
+        })
+    }
+
+    /// ชื่อนี้ถูกใช้แล้วหรือไม่ (ใช้เช็กก่อนสร้างบล็อก)
+    pub fn block_name_taken(&self, name: &str) -> bool {
+        self.block_def(name).is_some() && self.block_in_use(name)
+    }
+
     /// สร้างบล็อกจากวัตถุที่เลือก (base = จุดฐาน) แล้วแทนที่ด้วย Insert หนึ่งชิ้นที่จุดฐาน (เลือกไว้)
     /// ชื่อซ้ำ/ไม่ได้เลือกอะไร/จุดไม่ถูกต้อง → Err โดยไม่แก้แบบ
     pub fn make_block(&mut self, name: &str, base: Point) -> Result<u64, String> {
         let name = Self::check_block_name(name)?;
         if !(base.x.is_finite() && base.y.is_finite()) {
             return Err("Invalid base point".to_string());
+        }
+        // บล็อกที่ไม่มี Insert ใช้อยู่ (เช่น Undo การสร้างแล้ว) ถือว่าว่าง สร้างชื่อเดิมใหม่ได้
+        if !self.block_in_use(&name) {
+            self.blocks.retain(|d| !d.name.eq_ignore_ascii_case(&name));
         }
         if self.block_def(&name).is_some() {
             return Err(format!("Block \"{name}\" already exists"));

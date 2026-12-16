@@ -352,3 +352,18 @@ fn block_cannot_be_trimmed_or_offset_but_listing_works() {
     let s = e.list_selected();
     assert!(s.contains("BLOCK"), "{s}");
 }
+
+#[test]
+fn undo_make_frees_the_name() {
+    let mut e = Engine::new();
+    sym(&mut e);
+    e.make_block("A", p(0.0, 0.0)).unwrap();
+    assert!(e.block_name_taken("A"));
+    e.undo_last_action();
+    assert!(!e.block_name_taken("A"));
+    sym(&mut e);
+    e.make_block("A", p(0.0, 0.0)).expect("name is free again after undo");
+    // ยังมี Insert ใช้อยู่ → ซ้ำไม่ได้
+    sym(&mut e);
+    assert!(e.make_block("A", p(0.0, 0.0)).is_err());
+}
