@@ -821,11 +821,28 @@
                               <class name="drafting-floating"/>
                             </style>
                             <child>
-                              <object class="GtkLabel">
-                                <property name="label">Rectangular Array</property>
+                              <object class="GtkBox">
+                                <property name="halign">center</property>
+                                <style><class name="linked"/></style>
+                                <child>
+                                  <object class="GtkToggleButton" id="btn_array_rect">
+                                    <property name="label">Rectangular</property>
+                                    <property name="active">true</property>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkToggleButton" id="btn_array_polar">
+                                    <property name="label">Polar</property>
+                                    <property name="group">btn_array_rect</property>
+                                  </object>
+                                </child>
                               </object>
                             </child>
                             <child>
+                              <object class="GtkBox" id="array_rect_box">
+                                <property name="orientation">vertical</property>
+                                <property name="spacing">10</property>
+<child>
                               <object class="GtkSeparator"/>
                             </child>
                             <child>
@@ -919,6 +936,88 @@
                                       </object>
                                     </property>
                                     <layout><property name="column">1</property><property name="row">1</property></layout>
+                                  </object>
+                                </child>
+                              </object>
+                            </child>
+                            </object>
+                            </child>
+                            <child>
+                              <object class="GtkBox" id="array_polar_box">
+                                <property name="orientation">vertical</property>
+                                <property name="spacing">10</property>
+                                <property name="visible">false</property>
+                                <child>
+                                  <object class="GtkSeparator"/>
+                                </child>
+                                <child>
+                                  <object class="GtkGrid">
+                                    <property name="column-spacing">10</property>
+                                    <property name="row-spacing">6</property>
+                                    <child>
+                                      <object class="GtkLabel">
+                                        <property name="label">Items :</property>
+                                        <property name="halign">start</property>
+                                        <layout><property name="column">0</property><property name="row">0</property></layout>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkSpinButton" id="spin_polar_count">
+                                        <property name="width-request">130</property>
+                                        <property name="adjustment">
+                                          <object class="GtkAdjustment">
+                                            <property name="lower">2</property>
+                                            <property name="upper">500</property>
+                                            <property name="value">6</property>
+                                            <property name="step-increment">1</property>
+                                          </object>
+                                        </property>
+                                        <layout><property name="column">1</property><property name="row">0</property></layout>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkLabel">
+                                        <property name="label">Angle (°) :</property>
+                                        <property name="halign">start</property>
+                                        <layout><property name="column">0</property><property name="row">1</property></layout>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkSpinButton" id="spin_polar_angle">
+                                        <property name="width-request">130</property>
+                                        <property name="adjustment">
+                                          <object class="GtkAdjustment">
+                                            <property name="lower">-360</property>
+                                            <property name="upper">360</property>
+                                            <property name="value">360</property>
+                                            <property name="step-increment">15</property>
+                                          </object>
+                                        </property>
+                                        <layout><property name="column">1</property><property name="row">1</property></layout>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkLabel">
+                                        <property name="label">Rotate items :</property>
+                                        <property name="halign">start</property>
+                                        <layout><property name="column">0</property><property name="row">2</property></layout>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkSwitch" id="sw_polar_rotate">
+                                        <property name="active">true</property>
+                                        <property name="halign">start</property>
+                                        <layout><property name="column">1</property><property name="row">2</property></layout>
+                                      </object>
+                                    </child>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkLabel" id="lbl_polar_hint">
+                                    <property name="label">Click the drawing to set the center</property>
+                                    <property name="wrap">true</property>
+                                    <property name="max-width-chars">22</property>
+                                    <style><class name="dim-label"/></style>
                                   </object>
                                 </child>
                               </object>

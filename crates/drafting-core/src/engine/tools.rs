@@ -115,6 +115,8 @@ pub struct ArraySettings {
     pub anim_spacing_y: f64, // ค่าที่ใช้ปั่น Animation (ค่อยๆ วิ่งตาม spacing_y)
     pub anim_scale: f64,
     pub target_anim_scale: f64,
+    /// ความคืบหน้าอนิเมชั่นตัวอย่าง Polar (0 = ซ้อนต้นฉบับ → 1 = ตำแหน่งจริง)
+    pub polar_t: f64,
 }
 
 impl Default for ArraySettings {
@@ -128,6 +130,7 @@ impl Default for ArraySettings {
             anim_spacing_y: 0.0,
             anim_scale: 0.0,
             target_anim_scale: 1.0,
+            polar_t: 1.0,
         }
     }
 }

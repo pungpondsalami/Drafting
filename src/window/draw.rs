@@ -282,8 +282,34 @@ impl DraftingWindow {
             let _ = cr.stroke();
         }
 
+        // --- Polar Array Preview ---
+        let array_polar = imp.btn_array_polar.is_active();
+        if array_polar && imp.current_mode.get() == DrawingMode::Array {
+            if let Some((cx, cy)) = imp.array_center.get() {
+                let (n, total, rot) = self.array_polar_params();
+                let ghosts = d.polar_array_preview(Point { x: cx, y: cy }, n, total, rot, 3000);
+                cr.new_path();
+                for g in &ghosts {
+                    trace_ghost(cr, cam, g);
+                }
+                cr.set_source_rgba(1.0, 0.5, 0.0, 0.7);
+                cr.set_line_width(1.5);
+                let _ = cr.stroke();
+                // เครื่องหมาย + ที่จุดศูนย์กลาง
+                let (sx, sy) = cam.world_to_screen(cx, cy);
+                cr.new_path();
+                cr.move_to(sx - 7.0, sy);
+                cr.line_to(sx + 7.0, sy);
+                cr.move_to(sx, sy - 7.0);
+                cr.line_to(sx, sy + 7.0);
+                cr.set_source_rgba(1.0, 0.5, 0.0, 0.95);
+                cr.set_line_width(1.5);
+                let _ = cr.stroke();
+            }
+        }
+
         // --- Array Preview ---
-        if imp.current_mode.get() == DrawingMode::Array || imp.is_cancelling_array.get() {
+        if !array_polar && (imp.current_mode.get() == DrawingMode::Array || imp.is_cancelling_array.get()) {
             let _pages = imp.pages.borrow();
             let rows = imp.spin_rows.value() as i32;
             let cols = imp.spin_cols.value() as i32;

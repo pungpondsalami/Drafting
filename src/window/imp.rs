@@ -41,6 +41,22 @@ pub struct DraftingWindow {
     #[template_child]
     pub btn_apply_array: TemplateChild<gtk::Button>,
     #[template_child]
+    pub btn_array_rect: TemplateChild<gtk::ToggleButton>,
+    #[template_child]
+    pub btn_array_polar: TemplateChild<gtk::ToggleButton>,
+    #[template_child]
+    pub array_rect_box: TemplateChild<gtk::Box>,
+    #[template_child]
+    pub array_polar_box: TemplateChild<gtk::Box>,
+    #[template_child]
+    pub spin_polar_count: TemplateChild<gtk::SpinButton>,
+    #[template_child]
+    pub spin_polar_angle: TemplateChild<gtk::SpinButton>,
+    #[template_child]
+    pub sw_polar_rotate: TemplateChild<gtk::Switch>,
+    #[template_child]
+    pub lbl_polar_hint: TemplateChild<gtk::Label>,
+    #[template_child]
     pub btn_cancel_array: TemplateChild<gtk::Button>,
     #[template_child]
     pub revealer_array_ui: TemplateChild<gtk::Revealer>,
@@ -166,6 +182,8 @@ pub struct DraftingWindow {
     pub is_dialog_open: Cell<bool>,
     pub pages: RefCell<HashMap<adw::TabPage, RefCell<crate::engine::Engine>>>,
     pub array_base_pos: Cell<Option<(f64, f64)>>,
+    /// จุดศูนย์กลาง Polar Array (พิกัดโลก)
+    pub array_center: Cell<Option<(f64, f64)>>,
     pub array_count: Cell<i32>,
     pub is_cancelling_array: Cell<bool>,
     pub drag_start: Cell<Option<(f64, f64)>>,
@@ -499,11 +517,19 @@ impl ObjectImpl for DraftingWindow {
                     let pages = imp.pages.borrow();
                     if let Some(d_ref) = pages.get(&page) {
                         let mut d = d_ref.borrow_mut();
-                        d.apply_array_grid(rows, cols, dx, dy);
+                        if imp.btn_array_polar.is_active() {
+                            if let Some((cx, cy)) = imp.array_center.get() {
+                                let (n, total, rot) = obj.array_polar_params();
+                                d.apply_array_polar(crate::engine::Point { x: cx, y: cy }, n, total, rot);
+                            }
+                        } else {
+                            d.apply_array_grid(rows, cols, dx, dy);
+                        }
                         page.child().queue_draw();
                     }
                 }
 
+                obj.array_polar_reset();
                 imp.revealer_array_ui.set_reveal_child(false);
                 glib::timeout_add_local_once(
                     std::time::Duration::from_millis(300),
@@ -586,6 +612,8 @@ impl ObjectImpl for DraftingWindow {
                 }
             }
         ));
+
+        obj.setup_array_kinds();
 
         // ปุ่ม Ortho (F8 / คำสั่ง ortho ไปเปลี่ยนค่า แล้ว sync_tool_buttons ตามให้ปุ่ม)
         self.btn_ortho.connect_toggled(glib::clone!(
@@ -741,6 +769,7 @@ impl ObjectImpl for DraftingWindow {
                 }
                 imp.revealer_array_ui.set_reveal_child(false);
                 imp.is_cancelling_array.set(true);
+                obj.array_polar_reset();
                 glib::timeout_add_local_once(
                     std::time::Duration::from_millis(300),
                     glib::clone!(
@@ -772,6 +801,7 @@ impl ObjectImpl for DraftingWindow {
                     }
                 }
 
+                obj.array_polar_reset();
                 imp.right_dock.set_visible_child_name("array_settings");
                 glib::timeout_add_local_once(
                     std::time::Duration::from_millis(50),
@@ -1209,7 +1239,8 @@ impl ObjectImpl for DraftingWindow {
                                 }
                             }
 
-                            imp.right_dock.set_visible_child_name("array_settings");
+                            obj.array_polar_reset();
+                imp.right_dock.set_visible_child_name("array_settings");
                             glib::timeout_add_local_once(
                                 std::time::Duration::from_millis(50),
                                 glib::clone!(

@@ -433,6 +433,111 @@ impl Engine {
         previews
     }
 
+    /// มุม (เรเดียน) ของสำเนาแต่ละชิ้นในแถววงกลม (ไม่รวมต้นฉบับ)
+    /// ครบวง (|total| >= 360°) แบ่งเท่ากันโดยไม่ซ้ำจุดแรก; ไม่ครบวงชิ้นสุดท้ายอยู่ปลายมุม
+    fn polar_angles(count: i32, total: f64) -> Vec<f64> {
+        let n = count.clamp(1, 10_000) as usize;
+        if n < 2 || !total.is_finite() {
+            return Vec::new();
+        }
+        let full = total.abs() >= std::f64::consts::TAU - 1e-9;
+        let step = if full { total / n as f64 } else { total / (n - 1) as f64 };
+        (1..n).map(|k| step * k as f64).collect()
+    }
+
+    /// สำเนาที่มุม a: rotate = หมุนวัตถุไปด้วย, ไม่ใช่ = วัตถุคงทิศ ย้ายจุดกึ่งกลางกล่องไปตามวง
+    fn polar_data(data: &ElementData, center: Point, a: f64, rotate: bool, g: Point) -> ElementData {
+        if rotate {
+            return data.rotated(center, a);
+        }
+        let (s, c) = a.sin_cos();
+        let (rx, ry) = (g.x - center.x, g.y - center.y);
+        let (nx, ny) = (center.x + rx * c - ry * s, center.y + rx * s + ry * c);
+        let mut d = data.clone();
+        d.translate(nx - g.x, ny - g.y);
+        d
+    }
+
+    /// ภาพเงาของ Polar Array (ไม่รวมต้นฉบับ) เลือกเยอะเกิน limit → แสดงเป็นกรอบแทน
+    pub fn polar_array_preview(
+        &self,
+        center: Point,
+        count: i32,
+        total: f64,
+        rotate: bool,
+        limit: usize,
+    ) -> Vec<ElementData> {
+        // ตัวอย่างกวาดออกตามอนิเมชั่น: มุมของทุกสำเนาคูณด้วยความคืบหน้า
+        let sweep = self.array_settings.polar_t.clamp(0.0, 1.0);
+        let angles: Vec<f64> = Self::polar_angles(count, total).into_iter().map(|a| a * sweep).collect();
+        if angles.is_empty() {
+            return Vec::new();
+        }
+        let Some((p0, p1)) = self.selection_bbox() else { return Vec::new() };
+        let g = Point { x: (p0.x + p1.x) / 2.0, y: (p0.y + p1.y) / 2.0 };
+        let sel: Vec<&DrawingElement> =
+            self.history.iter().filter(|e| e.is_selected).take(limit + 1).collect();
+        if sel.is_empty() {
+            return Vec::new();
+        }
+        if sel.len().saturating_mul(angles.len()) > limit {
+            let boxed = ElementData::Polyline {
+                points: vec![p0, Point { x: p1.x, y: p0.y }, p1, Point { x: p0.x, y: p1.y }],
+                closed: true,
+            };
+            return angles.iter().map(|&a| Self::polar_data(&boxed, center, a, rotate, g)).collect();
+        }
+        let mut out = Vec::with_capacity(sel.len() * angles.len());
+        for &a in &angles {
+            for e in &sel {
+                out.push(Self::polar_data(&e.data, center, a, rotate, g));
+            }
+        }
+        out
+    }
+
+    /// Polar Array ของวัตถุที่เลือก: count = จำนวนรวมรวมต้นฉบับ, total = มุมรวม (เรเดียน, ลบ = ตามเข็ม)
+    /// คืนจำนวนสำเนาที่สร้าง (0 = ไม่ทำอะไร และไม่สร้างจุด Undo)
+    pub fn apply_array_polar(&mut self, center: Point, count: i32, total: f64, rotate: bool) -> usize {
+        if !(center.x.is_finite() && center.y.is_finite()) {
+            return 0;
+        }
+        let angles = Self::polar_angles(count, total);
+        let originals: Vec<DrawingElement> =
+            self.history.iter().filter(|e| e.is_selected).cloned().collect();
+        if angles.is_empty() || originals.is_empty() {
+            return 0;
+        }
+        let Some((p0, p1)) = self.selection_bbox() else { return 0 };
+        let g = Point { x: (p0.x + p1.x) / 2.0, y: (p0.y + p1.y) / 2.0 };
+        self.checkpoint();
+        let mut new_elements = Vec::with_capacity(originals.len() * angles.len());
+        for &a in &angles {
+            for el in &originals {
+                let mut n = el.clone();
+                n.id = self.get_next_id();
+                n.is_selected = false;
+                n.data = Self::polar_data(&el.data, center, a, rotate, g);
+                new_elements.push(n);
+            }
+        }
+        let made = new_elements.len();
+        let reveal_order: Vec<u64> = new_elements.iter().map(|e| e.id).collect();
+        for el in new_elements {
+            self.add_element(el);
+        }
+        let total_duration = 0.8_f64;
+        let stagger_delay = (total_duration / made as f64).min(0.05);
+        self.apply_anim = ApplyAnimation {
+            is_playing: true,
+            timer: 0.0,
+            total_duration: total_duration + 0.2,
+            stagger_delay,
+            elements_to_reveal: reveal_order,
+        };
+        made
+    }
+
     pub fn apply_array_grid(&mut self, rows: i32, cols: i32, dx: f64, dy: f64) {
         // โคลนต้นฉบับครั้งเดียว (เดิมค้นใน history ใหม่ทุกสำเนา: O(rows·cols·sel·N))
         let originals: Vec<DrawingElement> =

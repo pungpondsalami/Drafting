@@ -592,7 +592,13 @@ impl DraftingWindow {
                             // แปลงพิกัดเมาส์ (x, y) จากหน้าจอเป็นพิกัดโลก (world) ก่อนใช้
                             let (world_x, world_y) = d.camera.screen_to_world(x, y);
 
-                            if let Some(base) = imp.array_base_pos.get() {
+                            if obj.array_is_polar() {
+                                // Polar: คลิก = กำหนด/ย้ายจุดศูนย์กลาง (snap ตามปกติ) แล้วดูตัวอย่าง ยืนยันด้วย Apply
+                                let (sx, sy, _) = d.get_input_snap(wx, wy, imp.snap_enabled.get(), &imp.snap_settings.get());
+                                imp.array_center.set(Some((sx, sy)));
+                                d.array_settings.polar_t = 0.0;
+                                obj.array_polar_center_set();
+                            } else if let Some(base) = imp.array_base_pos.get() {
                                 // --- จังหวะที่ 2: คลิกเพื่อ "ยืนยัน" ---
                                 // base ในที่นี้คือ (f64, f64) ต้องเข้าถึงด้วย .0 และ .1
                                 let dx = world_x - base.0;

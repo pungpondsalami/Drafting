@@ -125,6 +125,14 @@ impl Engine {
             self.array_settings.anim_scale = self.array_settings.target_anim_scale;
         }
 
+        let dp = 1.0 - self.array_settings.polar_t;
+        if dp > 0.001 {
+            self.array_settings.polar_t += dp * lerp_factor;
+            array_changed = true;
+        } else {
+            self.array_settings.polar_t = 1.0;
+        }
+
         camera_changed || array_changed
     }
 

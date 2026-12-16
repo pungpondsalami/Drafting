@@ -37,6 +37,7 @@ use drafting_core::geom::{ellipse_in_box, nice_number};
 use drafting_core::print::{PAPERS, PRINT_MARGIN_MM, PRINT_SCALES, PX_MM, print_prepare};
 
 mod anim;
+mod array;
 mod canvas;
 mod dialogs;
 mod dock;
