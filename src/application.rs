@@ -127,18 +127,8 @@ mod imp {
                     transform: scale(0.88);
                 }
 
-                button.drafting-expander image {
-                    transition: transform 250ms cubic-bezier(0.34, 1.56, 0.64, 1);
-                }
 
-                button.drafting-expander:checked image {
-                    transform: rotate(180deg);
-                }
 
-                /* ตอนกดค้างขณะหมุนอยู่ ให้ย่อและคงมุมไว้ ไม่เด้งกลับ */
-                button.drafting-expander:checked:active image {
-                    transform: rotate(180deg) scale(0.88);
-                }
 
                 .drafting-grip {
                     background-color: alpha(white, 0.28);

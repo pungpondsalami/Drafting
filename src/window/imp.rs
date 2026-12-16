@@ -267,6 +267,9 @@ impl ObjectImpl for DraftingWindow {
         self.snap_enabled.set(true);
         self.cursor_size.set(5.0);
         self.btn_snap.set_active(true);
+        self.btn_snap_menu.connect_toggled(|b| {
+            b.set_icon_name(if b.is_active() { "pan-start-symbolic" } else { "pan-end-symbolic" });
+        });
         self.current_mode.set(DrawingMode::Select);
         self.auto_pan_enabled.set(true);
         self.offset_distance.set(self.spin_offset_dist.value());

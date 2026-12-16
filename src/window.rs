@@ -39,6 +39,7 @@ use drafting_core::print::{PAPERS, PRINT_MARGIN_MM, PRINT_SCALES, PX_MM, print_p
 mod anim;
 mod canvas;
 mod dialogs;
+mod dock;
 mod draw;
 mod edit;
 mod file;
