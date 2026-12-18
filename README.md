@@ -8,8 +8,8 @@ A simple 2D CAD application for Linux, built with GTK4 and libadwaita. A Windows
 
 ## Features
 
-- Dimension style (Dimension menu > Style…, or `dimstyle`): arrowhead (filled, open, tick, dot), arrow size, text height and whether the number sits above the line or in it; one style for the whole drawing, saved in the DXF
-- Draw lines, circles, 3-point arcs, polylines, rectangles, ellipses, linear dimensions, and radius, diameter and angular dimensions (`dr`, `dd`, `da`)
+- Draw lines, circles, 3-point arcs, polylines, rectangles, ellipses and dimensions (linear, radius, diameter, angular; see [Dimensions](#dimensions))
+- Dimension style: arrowhead (filled, open, tick, dot), arrow size, text height and the number above or in the line, one style for the whole drawing and saved in the DXF
 - Object snap: endpoint, midpoint, center, quadrant, intersection, perpendicular, tangent and nearest, each toggleable from the snap settings dock
 - Grid snapping with adaptive LOD grid (snaps to every minor grid step)
 - Ortho mode (`F8` or the Ortho button): lock lines, polylines, dimensions, the mirror axis and the rotate angle to horizontal or vertical; object snap overrides it
@@ -36,7 +36,7 @@ A simple 2D CAD application for Linux, built with GTK4 and libadwaita. A Windows
 - Copy, cut and paste between drawings
 - Autosave: unsaved drawings are backed up every 2 minutes and offered back after a crash
 - Print (`Ctrl+P`): A0 to A4 or Letter, landscape or portrait, the current view, everything or a window you drag, fit to page or a fixed scale (1:1 to 1:500); choose a printer or save a PDF (on Windows a page preview is shown first)
-- Array (rectangular or polar) with preview
+- Array (rectangular or polar) with a live preview and an animation
 - Multi-select with window/crossing selection (AutoCAD-style); the box stays anchored to the drawing when you zoom or pan while dragging
 - Drag the selected objects to move them, with snap
 - Undo / Redo
@@ -190,8 +190,8 @@ Type commands in the command bar at the bottom:
 | `st`, `stretch` | Stretch (window-select right to left first) |
 | `dr`, `dimradius` | Radius dimension: click a circle or arc, then where the text goes |
 | `dd`, `dimdiameter` | Diameter dimension (same clicks as radius) |
-| `dimstyle`, `dst` | Dimension style: arrowhead, sizes, text position |
 | `da`, `dimangular` | Angular dimension: click two lines, then the arc position (the side you click picks which of the four angles) |
+| `dimstyle`, `dst` | Dimension style: arrowhead, sizes, text position |
 | `di`, `dist`, `distance` | Distance between two points |
 | `aa`, `area` | Area and perimeter of a circle, closed polyline or hatch |
 | `li`, `list` | Details of the selected objects |
@@ -318,17 +318,44 @@ Start Fillet (`f`, or `f 5` to set the radius) or Chamfer (`ch`, or `ch 5` to se
 
 Select polylines or blocks and type `xp` (or `explode`). Each polyline becomes separate lines, on the same layer and with the same colour and line style; a closed polyline gets its closing line too. A block is exploded one level: nested blocks stay blocks. The new objects stay selected and the step can be undone.
 
+## Dimensions
+
+The Dimension button in the left dock opens a menu with four kinds (`D` keeps picking a linear dimension):
+
+- **Linear** (`D`): click the two points, then click where the dimension line goes. The line is parallel to the two points.
+- **Radius** (`dr`): click a circle or an arc, then where the text goes. Shows `R` and the radius.
+- **Diameter** (`dd`): the same clicks. Shows `Ø` and the diameter.
+- **Angular** (`da`): click two lines, then where the arc goes. The side of each line you click and the arc position decide which of the four angles is measured, so reflex angles work too.
+
+Radius, diameter and angular keep going until `Esc`. A dimension is one object: it can be selected, moved, copied, rotated, scaled, mirrored and deleted, and the number is always recalculated from the geometry. Trim, Offset and Extend don't work on dimensions.
+
+**Style** (Dimension menu > Style…, or `dimstyle`) is shared by every dimension in the drawing, so a change applies to all of them and can be undone:
+
+- Arrowhead: filled arrow, open arrow, tick (slash) or dot.
+- Arrow size and text height, in drawing units, so they grow and shrink with zoom like the rest of the drawing.
+- Text position: above the dimension line, or in the line (the line is cut to make room when it is long enough). The number is turned along the line and always reads from the bottom or the right.
+
+The style is saved in the DXF (DIMSTYLE table) and read back from files saved by Drafting. Files from other programs keep Drafting's default style, because their values are often in other units.
+
+## Match Properties
+
+Type `ma` (or press Match in the Selected objects row of the Layers panel), click the object to copy from, then click the objects to change. It copies the layer, colour, line weight and linetype, works on blocks too, and keeps going until `Esc`. Each change can be undone.
+
 ## Blocks
 
 A block is a group of objects with a name and a base point. Every insert of a block points at the same definition, so it can be inserted many times without copying the objects.
 
-**Make:** select objects, then `b` (or Blocks > Make block in the right dock). Type a name and click the base point. The selection is replaced by one block insert at that point. Names can't be empty, repeat an existing block, start with `*` or contain `< > / \ " : ; ? * | = ` ` .
+**Make:** select objects, then `b` (or the Blocks button in the right dock > Make block). Type a name and click the base point. The selection is replaced by one block insert at that point. Names can't be empty, repeat an existing block, start with `*` or contain `< > / \ " : ; ? * | = ` ` .
 
-**Insert:** `i` (or Blocks > Insert block). Pick the block (a preview is shown), a scale and a rotation, then click to place it; the outline follows the pointer and object snap works. Keep clicking to place more, `Esc` finishes. Inserts go on the current layer.
+**Insert:** `i` (or the Blocks button > Insert block). Pick the block (a preview is shown), a scale and a rotation, then click to place it; the outline follows the pointer and object snap works. Keep clicking to place more, `Esc` finishes. Inserts go on the current layer.
 
 A block is one object: select, move, copy, rotate, scale, mirror, array and delete it as a whole, and snap to the points inside it. Offset, Trim, Extend, Fillet and Chamfer don't work on a block; `xp` explodes it one level first. Objects inside a block that sit on layer `0` or use ByLayer take the layer and colour of the insert.
 
 Blocks are saved in the DXF as BLOCK and INSERT and come back as blocks when the file is opened. Copy and paste between tabs carries the block along.
+
+## Array
+
+Type `ar` (or press the Array button) with objects selected. The panel switches between **Rectangular** (rows, columns and the spacing in X and Y) and **Polar** (number of items, angle to fill, and whether the items rotate). For Polar, click the centre point. The result is previewed as you change the numbers, and a short animation plays when the array is made.
 
 ## Hatch
 
@@ -354,7 +381,7 @@ Open the panel with the layers button in the right dock (or type `la`).
 - Layers, their colors and per-object colors are read from DXF files and written back when you save.
 - Right-click a layer name to rename or delete it (its objects move to layer 0). Layer add/rename/colour/delete can be undone with Ctrl+Z.
 - Under the list, pick the line weight and linetype of the current layer.
-- The **Selected objects** row sets them for the selected objects. `ByLayer` means follow the layer.
+- The **Selected objects** row sets, for the selected objects: the layer, the colour (the colour button, or `ByLayer` to follow the layer), the line weight and the linetype. A drop-down left blank means the selection mixes several values. The **Match** button starts Match Properties.
 - Line weight is drawn as a fixed number of pixels (0.25 mm = 2 px) and does not grow with zoom. Patterns that get too fine to see are drawn solid.
 
 ## Limitations
@@ -365,6 +392,7 @@ Open the panel with the layers button in the right dock (or type `la`).
 - MText formatting (bold, italic, colors, mixed sizes) is dropped; only plain text is kept.
 - Blocks are limited to one file: there is no block library, no way to redefine a block, and no Wblock. Inserts with different X/Y scale and MINSERT arrays are exploded when a file is opened.
 - Dimensions from a file are plain lines and text, not editable dimensions.
+- The dimension style is one for the whole drawing; a single dimension can't have its own, and its number can't be dragged to another place yet.
 - Block attributes (ATTRIB) are not shown.
 - DWG files can be opened but not saved; use Save As to write a DXF.
 - Linetypes that contain text or shapes are drawn as plain dashes.
