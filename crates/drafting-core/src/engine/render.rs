@@ -134,7 +134,7 @@ impl Engine {
             }
 
             let col = self.pen_color(el);
-            if !matches!(el.data, ElementData::Text { .. } | ElementData::Dimension { .. }) {
+            if !matches!(el.data, ElementData::Text { .. } | ElementData::Dimension { .. } | ElementData::Dim2 { .. }) {
                 let st = self.pen_style(el);
                 if st != last_style {
                     commands.push(RenderCommand::Style { lw: st.0, dash: st.1.clone() });
@@ -184,29 +184,81 @@ impl Engine {
                         color: col,
                     });
                 }
-                ElementData::Dimension { start, end, offset } => {
-                    if let Some(g) = linear_dimension_geometry(*start, *end, *offset) {
-                        let s  = self.camera.world_to_screen(g.start.x,    g.start.y);
-                        let e  = self.camera.world_to_screen(g.end.x,      g.end.y);
-                        let df = self.camera.world_to_screen(g.dim_from.x, g.dim_from.y);
-                        let dt = self.camera.world_to_screen(g.dim_to.x,   g.dim_to.y);
-                        let distance = ((end.x-start.x).powi(2)+(end.y-start.y).powi(2)).sqrt();
-
-                        commands.push(RenderCommand::Dimension {
-                            text_x: (df.0 + dt.0) / 2.0,
-                            text_y: (df.1 + dt.1) / 2.0,
-                            text: format!("{:.2}", distance),
-                            is_selected: el.is_selected,
-                            // dim line
-                            dim_x1: df.0, dim_y1: df.1,
-                            dim_x2: dt.0, dim_y2: dt.1,
-                            // extension line 1: จากจุดเริ่ม → dim_from
-                            ext1_x1: s.0,  ext1_y1: s.1,
-                            ext1_x2: df.0, ext1_y2: df.1,
-                            // extension line 2: จากจุดปลาย → dim_to
-                            ext2_x1: e.0,  ext2_y1: e.1,
-                            ext2_x2: dt.0, ext2_y2: dt.1,
-                        });
+                ElementData::Dimension { .. } | ElementData::Dim2 { .. } => {
+                    let prims = match &el.data {
+                        ElementData::Dimension { start, end, offset } => {
+                            linear_dim_prims(*start, *end, *offset, &self.dim_style)
+                        }
+                        ElementData::Dim2 { kind, p } => dim2_prims(*kind, p, &self.dim_style),
+                        _ => Vec::new(),
+                    };
+                    let yellow = (0.9, 0.9, 0.0);
+                    commands.push(RenderCommand::Style { lw: 1.2, dash: Vec::new() });
+                    last_style = (1.2, Vec::new());
+                    let w2s = |p: Point| self.camera.world_to_screen(p.x, p.y);
+                    for prim in prims {
+                        match prim {
+                            DimPrim::Line(a, b) => {
+                                let (sa, sb) = (w2s(a), w2s(b));
+                                commands.push(RenderCommand::Line {
+                                    x1: sa.0,
+                                    y1: sa.1,
+                                    x2: sb.0,
+                                    y2: sb.1,
+                                    is_selected: el.is_selected,
+                                    color: yellow,
+                                });
+                            }
+                            DimPrim::Arc { center, radius, start, end } => {
+                                let c = w2s(center);
+                                commands.push(RenderCommand::Arc {
+                                    cx: c.0,
+                                    cy: c.1,
+                                    radius: radius * self.camera.scale,
+                                    start_angle: start,
+                                    end_angle: end,
+                                    is_selected: el.is_selected,
+                                    color: yellow,
+                                });
+                            }
+                            DimPrim::Poly { pts, filled } => {
+                                let sp: Vec<(f64, f64)> = pts.iter().map(|p| w2s(*p)).collect();
+                                if filled {
+                                    commands.push(RenderCommand::Fill {
+                                        loops: vec![sp],
+                                        filled: true,
+                                        is_selected: el.is_selected,
+                                        color: yellow,
+                                    });
+                                } else {
+                                    commands.push(RenderCommand::Polyline {
+                                        points: sp,
+                                        closed: false,
+                                        is_selected: el.is_selected,
+                                        color: yellow,
+                                    });
+                                }
+                            }
+                            DimPrim::Text { pos, text, height, rotation, valign } => {
+                                let em_px = height * text::EM_PER_HEIGHT * self.camera.scale * draw_scale;
+                                if em_px < 3.0 {
+                                    continue;
+                                }
+                                let s = w2s(pos);
+                                commands.push(RenderCommand::Text {
+                                    x: s.0,
+                                    y: s.1,
+                                    em_px,
+                                    rotation,
+                                    wrap_px: 0.0,
+                                    text,
+                                    halign: HAlign::Center,
+                                    valign,
+                                    is_selected: el.is_selected,
+                                    color: yellow,
+                                });
+                            }
+                        }
                     }
                 }
                 ElementData::Arc { center, radius, start_angle, end_angle } => {

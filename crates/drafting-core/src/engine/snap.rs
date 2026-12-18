@@ -114,6 +114,12 @@ impl Engine {
                     consider(*start, SnapKind::Endpoint);
                     consider(*end, SnapKind::Endpoint);
                 }
+                ElementData::Dim2 { kind, p } => {
+                    for (a, b) in dim2_segments(*kind, p) {
+                        consider(a, SnapKind::Endpoint);
+                        consider(b, SnapKind::Endpoint);
+                    }
+                }
                 ElementData::Arc { center, radius, start_angle, end_angle } => {
                     consider(*center, SnapKind::Center);
                     consider(arc_point(*center, *radius, *start_angle), SnapKind::Endpoint);

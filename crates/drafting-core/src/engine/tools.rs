@@ -38,6 +38,14 @@ pub enum ToolMode {
     BlockBase,
     /// Insert (I): คลิกจุดวางบล็อก (วางซ้ำได้จนกด Esc)
     InsertAt,
+    /// Match Properties (MA): คลิกต้นแบบ แล้วคลิกวัตถุที่จะเปลี่ยน (ซ้ำได้จนกด Esc)
+    MatchProp,
+    /// Dimension radius (dr): คลิกวงกลม/ส่วนโค้ง แล้วคลิกตำแหน่งข้อความ
+    DimRadius,
+    /// Dimension diameter (dd)
+    DimDiameter,
+    /// Dimension angular (da): คลิกเส้นสองเส้น แล้วคลิกตำแหน่งส่วนโค้ง
+    DimAngular,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

@@ -63,7 +63,17 @@ pub struct DraftingWindow {
     #[template_child]
     pub btn_redo: TemplateChild<gtk::Button>,
     #[template_child]
-    pub btn_dimension: TemplateChild<gtk::Button>,
+    pub btn_dimension: TemplateChild<gtk::MenuButton>,
+    #[template_child]
+    pub btn_dim_linear: TemplateChild<gtk::Button>,
+    #[template_child]
+    pub btn_dim_radius: TemplateChild<gtk::Button>,
+    #[template_child]
+    pub btn_dim_diameter: TemplateChild<gtk::Button>,
+    #[template_child]
+    pub btn_dim_angular: TemplateChild<gtk::Button>,
+    #[template_child]
+    pub btn_dim_style: TemplateChild<gtk::Button>,
     #[template_child]
     pub btn_auto_pan: TemplateChild<gtk::ToggleButton>,
     #[template_child]
@@ -175,6 +185,8 @@ pub struct DraftingWindow {
     pub sel_label: RefCell<Option<gtk::Label>>,
     pub sel_lw_drop: RefCell<Option<gtk::DropDown>>,
     pub sel_lt_drop: RefCell<Option<gtk::DropDown>>,
+    pub sel_layer_drop: RefCell<Option<gtk::DropDown>>,
+    pub sel_color_btn: RefCell<Option<gtk::ColorDialogButton>>,
     pub sel_key: Cell<(usize, u64)>,
     #[template_child]
     pub btn_layer_add: TemplateChild<gtk::Button>,
@@ -194,6 +206,12 @@ pub struct DraftingWindow {
     pub block_name: RefCell<String>,
     /// Insert: (ชื่อ, สเกล, มุม°) ที่ตั้งจากกล่องโต้ตอบ
     pub insert_params: RefCell<Option<(String, f64, f64)>>,
+    /// Match Properties: คุณสมบัติที่จดจากต้นแบบ (None = ยังไม่ได้เลือกต้นแบบ)
+    pub match_sample: RefCell<Option<crate::engine::PropSample>>,
+    /// Dimension รัศมี/เส้นผ่านศูนย์กลาง: วงกลมที่เลือกแล้ว (cx, cy, r)
+    pub dim_round: Cell<Option<(f64, f64, f64)>>,
+    /// Dimension มุม: เส้นที่คลิกแล้ว (ปลายเส้น 2 จุด, จุดที่คลิก)
+    pub dim_ang: RefCell<Vec<((crate::engine::Point, crate::engine::Point), crate::engine::Point)>>,
     pub array_count: Cell<i32>,
     pub is_cancelling_array: Cell<bool>,
     pub drag_start: Cell<Option<(f64, f64)>>,
@@ -701,12 +719,45 @@ impl ObjectImpl for DraftingWindow {
         // --- UI Actions ---
 
         // dimension
-        self.btn_dimension.connect_clicked(glib::clone!(
+        self.btn_dim_linear.connect_clicked(glib::clone!(
             #[weak]
             obj,
             move |_| {
+                obj.imp().btn_dimension.popdown();
                 obj.clear_pending_state();
                 obj.imp().current_mode.set(DrawingMode::Dimension);
+            }
+        ));
+        self.btn_dim_radius.connect_clicked(glib::clone!(
+            #[weak]
+            obj,
+            move |_| {
+                obj.imp().btn_dimension.popdown();
+                obj.set_tool(DrawingMode::DimRadius);
+            }
+        ));
+        self.btn_dim_diameter.connect_clicked(glib::clone!(
+            #[weak]
+            obj,
+            move |_| {
+                obj.imp().btn_dimension.popdown();
+                obj.set_tool(DrawingMode::DimDiameter);
+            }
+        ));
+        self.btn_dim_style.connect_clicked(glib::clone!(
+            #[weak]
+            obj,
+            move |_| {
+                obj.imp().btn_dimension.popdown();
+                obj.cmd_dimstyle();
+            }
+        ));
+        self.btn_dim_angular.connect_clicked(glib::clone!(
+            #[weak]
+            obj,
+            move |_| {
+                obj.imp().btn_dimension.popdown();
+                obj.set_tool(DrawingMode::DimAngular);
             }
         ));
 
@@ -1227,7 +1278,12 @@ impl ObjectImpl for DraftingWindow {
                         "co" | "cp" => obj.set_tool(DrawingMode::CopyBase),
                         "b" | "block" => obj.cmd_block(),
                         "i" | "insert" => obj.cmd_insert(),
+                        "ma" | "match" | "matchprop" => obj.cmd_match(),
                         "di" | "dist" | "distance" => obj.set_tool(DrawingMode::Distance),
+                        "dr" | "dimradius" => obj.set_tool(DrawingMode::DimRadius),
+                        "dd" | "dimdiameter" => obj.set_tool(DrawingMode::DimDiameter),
+                        "da" | "dimangular" => obj.set_tool(DrawingMode::DimAngular),
+                        "dimstyle" | "dst" => obj.cmd_dimstyle(),
                         "aa" | "area" => obj.set_tool(DrawingMode::Area),
                         "li" | "list" => {
                             let msg = obj

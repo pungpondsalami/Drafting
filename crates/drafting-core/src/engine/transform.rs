@@ -408,7 +408,7 @@ impl Engine {
                                 color: (1.0, 1.0, 1.0),
                             });
                         }
-                        ElementData::Dimension { .. } | ElementData::Hatch { .. } => {
+                        ElementData::Dimension { .. } | ElementData::Dim2 { .. } | ElementData::Hatch { .. } => {
                             // Skip dimension in array preview for now
                         }
                         ElementData::Insert { .. } => {

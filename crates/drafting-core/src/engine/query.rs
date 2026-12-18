@@ -102,6 +102,15 @@ impl Engine {
                 ElementData::Dimension { start, end, .. } => {
                     format!("DIMENSION  {}", f((end.x - start.x).hypot(end.y - start.y)))
                 }
+                ElementData::Dim2 { kind, p } => format!(
+                    "DIMENSION {}  {}",
+                    match kind {
+                        DimKind::Radius => "radius",
+                        DimKind::Diameter => "diameter",
+                        DimKind::Angular => "angular",
+                    },
+                    dim2_label(*kind, p).unwrap_or_default()
+                ),
                 ElementData::Text { pos, height, text, .. } => format!(
                     "TEXT  \"{}\"  at ({}, {})  height {}",
                     text.lines().next().unwrap_or(""),

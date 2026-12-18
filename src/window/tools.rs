@@ -195,6 +195,8 @@ impl DraftingWindow {
         imp.pending_points.borrow_mut().clear();
         imp.offset_source.set(None);
         imp.corner_first.set(None);
+        imp.dim_round.set(None);
+        imp.dim_ang.borrow_mut().clear();
         *imp.offset_anim.borrow_mut() = None;
         imp.offset_stable.set(None);
         imp.offset_k.set(1.0);
@@ -301,13 +303,12 @@ impl DraftingWindow {
             }
         }
 
-        let buttons: [(&gtk::Button, DrawingMode); 23] = [
+        let buttons: [(&gtk::Button, DrawingMode); 22] = [
             (&imp.btn_select, DrawingMode::Select),
             (&imp.btn_line, DrawingMode::Line),
             (&imp.btn_circle, DrawingMode::Circle),
             (&imp.btn_arc, DrawingMode::Arc),
             (&imp.btn_polyline, DrawingMode::Polyline),
-            (&imp.btn_dimension, DrawingMode::Dimension),
             (&imp.btn_array, DrawingMode::Array),
             (&imp.btn_offset, DrawingMode::Offset),
             (&imp.btn_trim, DrawingMode::Trim),
@@ -326,6 +327,15 @@ impl DraftingWindow {
             (&imp.btn_move, DrawingMode::MoveBase),
             (&imp.btn_copy, DrawingMode::CopyBase),
         ];
+
+        if matches!(
+            mode,
+            DrawingMode::Dimension | DrawingMode::DimRadius | DrawingMode::DimDiameter | DrawingMode::DimAngular
+        ) {
+            imp.btn_dimension.add_css_class("tool-active");
+        } else {
+            imp.btn_dimension.remove_css_class("tool-active");
+        }
 
         if matches!(mode, DrawingMode::BlockBase | DrawingMode::InsertAt) {
             imp.btn_blocks.add_css_class("tool-active");
@@ -351,6 +361,8 @@ impl DraftingWindow {
         imp.pending_points.borrow_mut().clear();
         imp.offset_source.set(None);
         imp.corner_first.set(None);
+        imp.dim_round.set(None);
+        imp.dim_ang.borrow_mut().clear();
         *imp.offset_anim.borrow_mut() = None;
         imp.offset_fade.set(0.0);
         imp.offset_msg.borrow_mut().clear();

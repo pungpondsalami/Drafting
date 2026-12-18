@@ -399,6 +399,9 @@ impl DraftingWindow {
                 d.skipped = skipped;
                 d.layouts = imported.layouts;
                 d.blocks = imported.blocks;
+        if let Some(s) = imported.dim_style {
+            d.dim_style = s;
+        }
                 if let Some((_, orig)) = &restore {
                     // กู้คืนแล้ว: ยังไม่เซฟลงไฟล์จริง → ถือว่ามีงานค้าง และใช้ไฟล์สำรองเดิมต่อ
                     d.file_path = orig.clone();

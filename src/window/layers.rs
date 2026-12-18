@@ -5,6 +5,7 @@ impl DraftingWindow {
     pub fn refresh_layers(&self) {
         let imp = self.imp();
         imp.building_layers.set(true);
+        imp.sel_key.set((0, 0)); // ให้แถบ Selected objects อ่านรายชื่อ layer ใหม่
         while let Some(row) = imp.layer_list.first_child() {
             imp.layer_list.remove(&row);
         }
@@ -337,8 +338,81 @@ impl DraftingWindow {
         let bx = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(4).build();
         bx.append(&label);
         bx.append(&row);
+
+        // layer / สี ของวัตถุที่เลือก + Match Properties
+        let ly = gtk::DropDown::new(Some(gtk::StringList::new(&["0"])), gtk::Expression::NONE);
+        ly.set_tooltip_text(Some("Layer of the selected objects"));
+        ly.set_hexpand(true);
+        let cb = gtk::ColorDialogButton::new(Some(
+            gtk::ColorDialog::builder().with_alpha(false).title("Object color").build(),
+        ));
+        cb.set_tooltip_text(Some("Color of the selected objects"));
+        let by = gtk::Button::with_label("ByLayer");
+        by.set_tooltip_text(Some("Use the layer's color"));
+        let mt = gtk::Button::with_label("Match");
+        mt.set_hexpand(true);
+        mt.set_tooltip_text(Some("Match Properties (MA): copy layer, color and line style to other objects"));
+
+        let redraw = |obj: &DraftingWindow| {
+            if let Some(page) = obj.imp().tab_view.selected_page() {
+                page.child().queue_draw();
+            }
+        };
+        ly.connect_selected_notify(glib::clone!(
+            #[weak(rename_to = obj)]
+            self,
+            move |d| {
+                if obj.imp().building_layers.get() {
+                    return;
+                }
+                let idx = d.selected();
+                if idx == gtk::INVALID_LIST_POSITION {
+                    return;
+                }
+                obj.with_engine(|e| e.set_selected_layer(idx as usize));
+                redraw(&obj);
+            }
+        ));
+        cb.connect_rgba_notify(glib::clone!(
+            #[weak(rename_to = obj)]
+            self,
+            move |b| {
+                if obj.imp().building_layers.get() {
+                    return;
+                }
+                let c = b.rgba();
+                let rgb = (
+                    (c.red() * 255.0).round() as u8,
+                    (c.green() * 255.0).round() as u8,
+                    (c.blue() * 255.0).round() as u8,
+                );
+                obj.with_engine(|e| e.set_selected_color(Some(rgb)));
+                redraw(&obj);
+            }
+        ));
+        by.connect_clicked(glib::clone!(
+            #[weak(rename_to = obj)]
+            self,
+            move |_| {
+                obj.with_engine(|e| e.set_selected_color(None));
+                redraw(&obj);
+            }
+        ));
+        mt.connect_clicked(glib::clone!(
+            #[weak(rename_to = obj)]
+            self,
+            move |_| obj.cmd_match()
+        ));
+        let row2 = gtk::Box::builder().spacing(6).build();
+        row2.append(&cb);
+        row2.append(&by);
+        row2.append(&mt);
+        bx.append(&ly);
+        bx.append(&row2);
         bx.set_sensitive(false);
         panel.insert_child_after(&bx, Some(&layer_row));
+        *imp.sel_layer_drop.borrow_mut() = Some(ly);
+        *imp.sel_color_btn.borrow_mut() = Some(cb);
 
         *imp.sel_box.borrow_mut() = Some(bx);
         *imp.sel_label.borrow_mut() = Some(label);
@@ -406,6 +480,25 @@ impl DraftingWindow {
                 }
             };
             lt.set_selected(li);
+        }
+
+        if let (Some(ly), Some(cb)) = (imp.sel_layer_drop.borrow().clone(), imp.sel_color_btn.borrow().clone()) {
+            let p = d.selection_props();
+            let names: Vec<&str> = d.layers.iter().map(|l| l.name.as_str()).collect();
+            ly.set_model(Some(&gtk::StringList::new(&names)));
+            ly.set_selected(if p.count == 0 || p.layer_mixed {
+                gtk::INVALID_LIST_POSITION
+            } else {
+                p.layer as u32
+            });
+            if p.count > 0 {
+                cb.set_rgba(&gdk::RGBA::new(
+                    p.color.0 as f32 / 255.0,
+                    p.color.1 as f32 / 255.0,
+                    p.color.2 as f32 / 255.0,
+                    1.0,
+                ));
+            }
         }
         imp.building_layers.set(prev);
     }

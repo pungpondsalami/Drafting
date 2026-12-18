@@ -191,9 +191,51 @@
                   </object>
                 </child>
                 <child>
-                  <object class="GtkButton" id="btn_dimension">
+                  <object class="GtkMenuButton" id="btn_dimension">
                     <property name="icon-name">ruler-outline-horizontal-symbolic</property>
-                    <property name="tooltip-text">Dimension (D)</property>
+                    <property name="tooltip-text">Dimension: Linear (D), Radius (DR), Diameter (DD), Angular (DA)</property>
+                    <property name="popover">
+                      <object class="GtkPopover">
+                        <child>
+                          <object class="GtkBox">
+                            <property name="orientation">vertical</property>
+                            <child>
+                              <object class="GtkButton" id="btn_dim_linear">
+                                <property name="label">Linear (D)</property>
+                                <property name="has-frame">false</property>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkButton" id="btn_dim_radius">
+                                <property name="label">Radius (DR)</property>
+                                <property name="has-frame">false</property>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkButton" id="btn_dim_diameter">
+                                <property name="label">Diameter (DD)</property>
+                                <property name="has-frame">false</property>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkButton" id="btn_dim_angular">
+                                <property name="label">Angular (DA)</property>
+                                <property name="has-frame">false</property>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkSeparator"/>
+                            </child>
+                            <child>
+                              <object class="GtkButton" id="btn_dim_style">
+                                <property name="label">Style…</property>
+                                <property name="has-frame">false</property>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                      </object>
+                    </property>
                   </object>
                 </child>
                 <child>

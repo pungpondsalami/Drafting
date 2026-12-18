@@ -8,7 +8,8 @@ A simple 2D CAD application for Linux, built with GTK4 and libadwaita. A Windows
 
 ## Features
 
-- Draw lines, circles, 3-point arcs, polylines, rectangles, ellipses and linear dimensions
+- Dimension style (Dimension menu > Style…, or `dimstyle`): arrowhead (filled, open, tick, dot), arrow size, text height and whether the number sits above the line or in it; one style for the whole drawing, saved in the DXF
+- Draw lines, circles, 3-point arcs, polylines, rectangles, ellipses, linear dimensions, and radius, diameter and angular dimensions (`dr`, `dd`, `da`)
 - Object snap: endpoint, midpoint, center, quadrant, intersection, perpendicular, tangent and nearest, each toggleable from the snap settings dock
 - Grid snapping with adaptive LOD grid (snaps to every minor grid step)
 - Ortho mode (`F8` or the Ortho button): lock lines, polylines, dimensions, the mirror axis and the rotate angle to horizontal or vertical; object snap overrides it
@@ -17,6 +18,8 @@ A simple 2D CAD application for Linux, built with GTK4 and libadwaita. A Windows
 - Rotate and Scale the selected objects about a base point, with a live preview, the angle or factor shown on screen, or typed in the command bar; `Shift` keeps the originals
 - Fillet and Chamfer two straight lines, with a preview that shows the corner collapsing as you hover over the second line
 - Explode polylines and blocks (`xp`)
+- The "Selected objects" strip in the Layers panel changes the layer, colour (or ByLayer), line weight and linetype of the selection, and has a Match button
+- Match Properties (`ma`): click an object, then click others to give them its layer, colour, line weight and linetype
 - Blocks: make a block from the selected objects (`b`), insert it as many times as you like with a scale and rotation (`i`); every insert shares one definition, and the file keeps real DXF blocks
 - Break (`br`) removes the part between two points of a line, arc, circle or polyline; Join (`j`) merges lines and open polylines that touch end to end; Stretch (`st`) moves the points inside a crossing window
 - Move (`M`) and Copy (`co`) with a base point, a typed distance or `dx,dy`; Copy repeats until `Esc`
@@ -61,7 +64,7 @@ DXF and DWG files are read, and DXF files are written, with [acadrust](https://c
 | LWPolyline | Yes (segments with a bulge are converted to arcs) | Yes |
 | Spline | Yes (flattened to a polyline) | Saved as a polyline |
 | Ellipse | Yes (flattened to a polyline) | Saved as a polyline |
-| Linear dimension (drawn in Drafting) | - | Saved as three plain lines |
+| Dimensions drawn in Drafting (linear, radius, diameter, angular) | - | Saved as plain lines, arcs, arrowheads and TEXT; the style (arrow, sizes, text position) is stored in the DIMSTYLE table and read back from files saved by Drafting |
 | Layers | Yes (true color, on/off, lock, line weight, linetype) | Yes |
 | Entity color | ACI and true color | Yes |
 | Line weight / linetype | Yes (per layer and per object, ByLayer / ByBlock, LTSCALE) | Yes |
@@ -185,12 +188,17 @@ Type commands in the command bar at the bottom:
 | `br`, `break` | Break tool |
 | `j`, `join` | Join the selected lines and open polylines that touch end to end |
 | `st`, `stretch` | Stretch (window-select right to left first) |
+| `dr`, `dimradius` | Radius dimension: click a circle or arc, then where the text goes |
+| `dd`, `dimdiameter` | Diameter dimension (same clicks as radius) |
+| `dimstyle`, `dst` | Dimension style: arrowhead, sizes, text position |
+| `da`, `dimangular` | Angular dimension: click two lines, then the arc position (the side you click picks which of the four angles) |
 | `di`, `dist`, `distance` | Distance between two points |
 | `aa`, `area` | Area and perimeter of a circle, closed polyline or hatch |
 | `li`, `list` | Details of the selected objects |
 | `f`, `fillet`, `f [radius]` | Fillet two lines |
 | `ch`, `chamfer`, `ch [dist]` | Chamfer two lines |
 | `xp`, `explode` | Explode the selected polylines into lines, or blocks into their objects |
+| `ma`, `match`, `matchprop` | Match Properties: copy layer, colour and line style from one object to others |
 | `b`, `block` | Make a block from the selected objects |
 | `i`, `insert` | Insert a block |
 | `h`, `hatch` | Hatch tool |

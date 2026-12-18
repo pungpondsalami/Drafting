@@ -193,7 +193,7 @@ pub(super) fn offset_data(data: &ElementData, side: Point, dist: f64) -> Result<
             points: offset_polyline(points, *closed, side, dist)?,
             closed: *closed,
         }),
-        ElementData::Dimension { .. } => Err("Dimensions can't be offset"),
+        ElementData::Dimension { .. } | ElementData::Dim2 { .. } => Err("Dimensions can't be offset"),
         ElementData::Fill { .. } => Err("Filled shapes can't be offset"),
         ElementData::Hatch { .. } => Err("Hatches can't be offset"),
         ElementData::Text { .. } => Err("Text can't be offset"),
@@ -318,7 +318,7 @@ pub(super) fn trim_data(
             Ok((out, removed))
         }
         ElementData::Polyline { points, closed } => trim_polyline(points, *closed, click, cutters),
-        ElementData::Dimension { .. } => Err("Dimensions can't be trimmed"),
+        ElementData::Dimension { .. } | ElementData::Dim2 { .. } => Err("Dimensions can't be trimmed"),
         ElementData::Fill { .. } => Err("Filled shapes can't be trimmed"),
         ElementData::Hatch { .. } => Err("Hatches can't be trimmed"),
         ElementData::Text { .. } => Err("Text can't be trimmed"),
@@ -402,7 +402,7 @@ pub(super) fn extend_data(
         }
         ElementData::Circle { .. } => Err("Circles can't be extended"),
         ElementData::Polyline { points, closed } => extend_polyline(points, *closed, click, cutters, reach),
-        ElementData::Dimension { .. } => Err("Dimensions can't be extended"),
+        ElementData::Dimension { .. } | ElementData::Dim2 { .. } => Err("Dimensions can't be extended"),
         ElementData::Fill { .. } => Err("Filled shapes can't be extended"),
         ElementData::Hatch { .. } => Err("Hatches can't be extended"),
         ElementData::Text { .. } => Err("Text can't be extended"),

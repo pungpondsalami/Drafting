@@ -1,6 +1,6 @@
 //! อ่าน/เขียน DXF (acadrust) <-> ElementData ของ engine
 //! ย้ายมาจาก window.rs เพื่อให้ frontend ทุกตัวใช้ร่วมกัน
-use crate::engine::{BlockDef, ClipItem, ElementData, Point, linear_dimension_geometry};
+use crate::engine::{BlockDef, ClipItem, ElementData, Point};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use crate::layout::{LayoutSpec, PaperItem};
@@ -321,6 +321,8 @@ pub struct Imported {
     pub layouts: Vec<crate::layout::LayoutSpec>,
     /// นิยามบล็อกที่ใช้ในไฟล์ (ไว้ลงไลบรารีของแบบ)
     pub blocks: Vec<std::sync::Arc<crate::engine::BlockDef>>,
+    /// สไตล์ dimension ที่ Drafting เขียนไว้ในไฟล์ (ไฟล์จากโปรแกรมอื่น = None → ใช้ค่าเริ่มต้น)
+    pub dim_style: Option<crate::engine::DimStyle>,
 }
 
 pub fn dxf_to_elements(doc: &acadrust::CadDocument) -> Imported {
@@ -367,7 +369,7 @@ pub fn dxf_to_elements(doc: &acadrust::CadDocument) -> Imported {
     let ConvState { layers, items, skipped, lib, .. } = st;
     let mut layouts = crate::layout::read_layouts(doc);
     read_paper_items(doc, &mut layouts);
-    Imported { layers, items, skipped, layouts, blocks: lib }
+    Imported { layers, items, skipped, layouts, blocks: lib, dim_style: read_dim_style(doc) }
 }
 
 /// สถานะระหว่างแปลงเอนทิตี DXF → ElementData (ใช้ร่วมกันระหว่างโมเดลกับนิยามบล็อก)
@@ -599,6 +601,7 @@ fn write_block_def(
     name: &str,
     def: &BlockDef,
     names: &HashMap<usize, String>,
+    dstyle: &crate::engine::DimStyle,
 ) -> Result<(), String> {
     use acadrust::tables::{BlockRecord, Layer as AcLayer};
     use acadrust::Vector3;
@@ -619,7 +622,7 @@ fn write_block_def(
             nl.line_type = crate::linestyle::ac_linetype_name(&it.layer.linetype);
             doc.layers.add(nl).map_err(|e| e.to_string())?;
         }
-        write_element(doc, &it.layer.name, it.color, &it.style, &it.data, Some(handle), names)?;
+        write_element(doc, &it.layer.name, it.color, &it.style, &it.data, Some(handle), names, dstyle)?;
     }
     Ok(())
 }
@@ -633,7 +636,18 @@ fn write_element(
     data: &ElementData,
     owner: Option<acadrust::Handle>,
     names: &HashMap<usize, String>,
+    dstyle: &crate::engine::DimStyle,
 ) -> Result<(), String> {
+    // dimension → เส้น/ส่วนโค้ง/ลูกศร/ข้อความธรรมดา (DXF: %%c = Ø, %%d = °)
+    if let Some(parts) = crate::engine::dim_elements(data, dstyle) {
+        for mut part in parts {
+            if let ElementData::Text { text, .. } = &mut part {
+                *text = text.replace('\u{2300}', "%%c").replace('\u{b0}', "%%d");
+            }
+            write_element(doc, layer_name, color, style, &part, owner, names, dstyle)?;
+        }
+        return Ok(());
+    }
     use acadrust::entities::{
         Arc as AcArc, BoundaryEdge, BoundaryPath, Circle, Hatch, Line, LwPolyline, LwVertex, PolylineEdge, Solid,
     };
@@ -674,13 +688,6 @@ fn write_element(
             ElementData::Circle { center, radius } => push(EntityType::Circle(
                 Circle::from_center_radius(Vector3::new(center.x, center.y, 0.0), *radius),
             ))?,
-            ElementData::Dimension { start, end, offset } => {
-                if let Some(g) = linear_dimension_geometry(*start, *end, *offset) {
-                    push(line(g.start, g.dim_from))?;
-                    push(line(g.end, g.dim_to))?;
-                    push(line(g.dim_from, g.dim_to))?;
-                }
-            }
             // acadrust เก็บมุม Arc เป็นเรเดียนเหมือนเรา (DxfWriter แปลงเป็นองศาเอง)
             ElementData::Arc { center, radius, start_angle, end_angle } => {
                 push(EntityType::Arc(AcArc::from_center_radius_angles(
@@ -736,6 +743,8 @@ fn write_element(
             ElementData::Text { pos, height, rotation, text, halign, valign, width } => push(
                 crate::text::to_dxf_entity(*pos, *height, *rotation, text, *halign, *valign, *width),
             )?,
+            // dimension ทุกชนิดถูกแตกเป็นวัตถุธรรมดาก่อนถึงตรงนี้ (ดู write_element ด้านบน)
+            ElementData::Dimension { .. } | ElementData::Dim2 { .. } => {}
             ElementData::Polyline { points, closed } => {
                 let mut p = LwPolyline::new();
                 p.vertices = points.iter().map(|q| LwVertex::from_coords(q.x, q.y)).collect();
@@ -759,11 +768,50 @@ fn write_element(
     Ok(())
 }
 
+const ARROW_MARKERS: [(&str, crate::engine::ArrowKind); 4] = [
+    ("DRAFTING_ARROW_FILLED", crate::engine::ArrowKind::Filled),
+    ("DRAFTING_ARROW_OPEN", crate::engine::ArrowKind::Open),
+    ("DRAFTING_ARROW_TICK", crate::engine::ArrowKind::Tick),
+    ("DRAFTING_ARROW_DOT", crate::engine::ArrowKind::Dot),
+];
+
+/// ลงสไตล์ dimension: ค่ามาตรฐานใน DIMSTYLE "Standard" (DIMASZ/DIMTXT/DIMTAD/DIMTSZ)
+/// + DIMSTYLE ว่างชื่อพิเศษบอกชนิดหัว (DXF ไม่เก็บชนิดหัวแบบที่อ่านกลับได้)
+fn write_dim_style(doc: &mut acadrust::CadDocument, st: &crate::engine::DimStyle) {
+    use crate::engine::{ArrowKind, TextPlace};
+    if let Some(ds) = doc.dim_styles.get_mut("Standard") {
+        ds.dimasz = st.arrow_size;
+        ds.dimtxt = st.text_height;
+        ds.dimtad = if st.text_place == TextPlace::Above { 1 } else { 0 };
+        ds.dimtsz = if st.arrow == ArrowKind::Tick { st.arrow_size } else { 0.0 };
+    }
+    if let Some((name, _)) = ARROW_MARKERS.iter().find(|(_, k)| *k == st.arrow) {
+        doc.dim_styles.add_or_replace(acadrust::tables::DimStyle::new(*name));
+    }
+}
+
+fn read_dim_style(doc: &acadrust::CadDocument) -> Option<crate::engine::DimStyle> {
+    use crate::engine::{DimStyle, TextPlace};
+    let arrow = doc.dim_styles.iter().find_map(|s| {
+        ARROW_MARKERS.iter().find(|(n, _)| s.name.eq_ignore_ascii_case(n)).map(|(_, k)| *k)
+    })?;
+    let ds = doc.dim_styles.get("Standard")?;
+    let d = DimStyle::default();
+    let pos = |v: f64, dflt: f64| if v.is_finite() && v > 0.0 { v } else { dflt };
+    Some(DimStyle {
+        arrow,
+        arrow_size: pos(ds.dimasz, d.arrow_size),
+        text_height: pos(ds.dimtxt, d.text_height),
+        text_place: if ds.dimtad == 0 { TextPlace::InLine } else { TextPlace::Above },
+    })
+}
+
 pub fn engine_to_dxf_bytes(data: &crate::engine::Engine) -> Result<Vec<u8>, String> {
     use acadrust::tables::Layer as AcLayer;
     use acadrust::{CadDocument, DxfWriter};
 
     let mut doc = CadDocument::new();
+    write_dim_style(&mut doc, &data.dim_style);
 
     let (defs, names) = collect_block_defs(data);
     let block_lts: Vec<&crate::linestyle::Lt> = defs
@@ -800,10 +848,10 @@ pub fn engine_to_dxf_bytes(data: &crate::engine::Engine) -> Result<Vec<u8>, Stri
     }
 
     for (name, def) in &defs {
-        write_block_def(&mut doc, name, def, &names)?;
+        write_block_def(&mut doc, name, def, &names, &data.dim_style)?;
     }
     for el in data.get_all_elements() {
-        write_element(&mut doc, &data.layers[el.layer].name, el.color, &el.style, &el.data, None, &names)?;
+        write_element(&mut doc, &data.layers[el.layer].name, el.color, &el.style, &el.data, None, &names, &data.dim_style)?;
     }
 
     crate::layout::write_layouts(&mut doc, &data.layouts)?;

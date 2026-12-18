@@ -1107,6 +1107,83 @@ impl DraftingWindow {
                             }
                         }
 
+                        DrawingMode::DimRadius | DrawingMode::DimDiameter => {
+                            let diam = imp.current_mode.get() == DrawingMode::DimDiameter;
+                            match imp.dim_round.get() {
+                                None => match d.round_at(wx, wy) {
+                                    Some((c, r)) => imp.dim_round.set(Some((c.x, c.y, r))),
+                                    None => {
+                                        *imp.offset_msg.borrow_mut() = "Click a circle or an arc".into();
+                                    }
+                                },
+                                Some((cx, cy, r)) => {
+                                    let (sx, sy, _) = d.get_input_snap(
+                                        wx,
+                                        wy,
+                                        imp.snap_enabled.get(),
+                                        &imp.snap_settings.get(),
+                                    );
+                                    if let Some(data) = crate::engine::radial_dim(diam, Point { x: cx, y: cy }, r, Point { x: sx, y: sy }) {
+                                        d.push_new(data);
+                                    }
+                                    imp.dim_round.set(None);
+                                }
+                            }
+                        }
+
+                        DrawingMode::DimAngular => {
+                            let n = imp.dim_ang.borrow().len();
+                            if n < 2 {
+                                match d.straight_at(wx, wy) {
+                                    Some(l) => imp.dim_ang.borrow_mut().push((l, Point { x: wx, y: wy })),
+                                    None => {
+                                        *imp.offset_msg.borrow_mut() = "Click a straight line".into();
+                                    }
+                                }
+                            } else {
+                                let (sx, sy, _) = d.get_input_snap(
+                                    wx,
+                                    wy,
+                                    imp.snap_enabled.get(),
+                                    &imp.snap_settings.get(),
+                                );
+                                let picks = imp.dim_ang.borrow().clone();
+                                match crate::engine::angular_dim(
+                                    picks[0].0,
+                                    picks[0].1,
+                                    picks[1].0,
+                                    picks[1].1,
+                                    Point { x: sx, y: sy },
+                                ) {
+                                    Ok(data) => {
+                                        d.push_new(data);
+                                    }
+                                    Err(m) => *imp.offset_msg.borrow_mut() = m.to_string(),
+                                }
+                                imp.dim_ang.borrow_mut().clear();
+                            }
+                        }
+
+                        DrawingMode::MatchProp => {
+                            let sample = imp.match_sample.borrow().clone();
+                            match sample {
+                                None => match d.sample_props_at(wx, wy) {
+                                    Some(s) => *imp.match_sample.borrow_mut() = Some(s),
+                                    None => {
+                                        *imp.offset_msg.borrow_mut() =
+                                            "Click the object to copy properties from".into();
+                                    }
+                                },
+                                Some(s) => match d.paste_props_at(wx, wy, &s) {
+                                    Ok(true) => {}
+                                    Ok(false) => {
+                                        *imp.offset_msg.borrow_mut() = "Already the same".into();
+                                    }
+                                    Err(m) => *imp.offset_msg.borrow_mut() = m.to_string(),
+                                },
+                            }
+                        }
+
                         DrawingMode::BlockBase => {
                             let (sx, sy, _) = d.get_input_snap(
                                 wx,

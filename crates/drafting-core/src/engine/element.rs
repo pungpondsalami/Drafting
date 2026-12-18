@@ -49,6 +49,7 @@ pub struct Snapshot {
     pub(super) history: Vec<DrawingElement>,
     pub(super) layers: Vec<Layer>,
     pub(super) current_layer: usize,
+    pub(super) dim_style: DimStyle,
 }
 
 #[derive(Debug, Clone)]
@@ -56,6 +57,8 @@ pub enum ElementData {
     Line { start: Point, end: Point },
     Circle { center: Point, radius: f64 },
     Dimension { start: Point, end: Point, offset: f64 },
+    /// รัศมี / เส้นผ่านศูนย์กลาง / มุม (ความหมายของจุดดูที่ DimKind)
+    Dim2 { kind: DimKind, p: [Point; 4] },
     /// มุมเป็นเรเดียน หมุนทวนเข็ม (CCW) จาก start ไป end และ end > start เสมอ
     Arc { center: Point, radius: f64, start_angle: f64, end_angle: f64 },
     Polyline { points: Vec<Point>, closed: bool },
@@ -179,6 +182,12 @@ impl ElementData {
                 pos.x += dx;
                 pos.y += dy;
             }
+            ElementData::Dim2 { p, .. } => {
+                for q in p.iter_mut() {
+                    q.x += dx;
+                    q.y += dy;
+                }
+            }
             ElementData::Line { start, end } | ElementData::Dimension { start, end, .. } => {
                 start.x += dx;
                 start.y += dy;
@@ -231,6 +240,11 @@ impl ElementData {
                 sp(end);
                 *offset *= k;
             }
+            ElementData::Dim2 { p, .. } => {
+                for q in p.iter_mut() {
+                    sp(q);
+                }
+            }
             ElementData::Circle { center, radius } | ElementData::Arc { center, radius, .. } => {
                 sp(center);
                 *radius *= k;
@@ -253,6 +267,7 @@ impl ElementData {
         match self {
             ElementData::Insert { pos, .. } => *pos,
             ElementData::Line { start, .. } | ElementData::Dimension { start, .. } => *start,
+            ElementData::Dim2 { p, .. } => p[0],
             ElementData::Circle { center, .. } | ElementData::Arc { center, .. } => *center,
             ElementData::Polyline { points, .. } => {
                 points.first().copied().unwrap_or(Point { x: 0.0, y: 0.0 })
@@ -283,6 +298,12 @@ impl ElementData {
                     moved = true;
                     pos.x += dx;
                     pos.y += dy;
+                }
+            }
+            ElementData::Dim2 { p, .. } => {
+                moved = p.iter().any(|q| inside(q));
+                for q in p.iter_mut() {
+                    *q = mv(q);
                 }
             }
             ElementData::Line { start, end } | ElementData::Dimension { start, end, .. } => {
@@ -363,6 +384,7 @@ impl ElementData {
             ElementData::Dimension { start, end, offset } => {
                 ElementData::Dimension { start: r(start), end: r(end), offset: *offset }
             }
+            ElementData::Dim2 { kind, p } => ElementData::Dim2 { kind: *kind, p: p.map(|q| r(&q)) },
             ElementData::Arc { center, radius, start_angle, end_angle } => {
                 let span = end_angle - start_angle;
                 let a0 = (start_angle + ang).rem_euclid(TAU);
@@ -429,6 +451,7 @@ impl ElementData {
             ElementData::Dimension { start, end, offset } => {
                 ElementData::Dimension { start: r(start), end: r(end), offset: -*offset }
             }
+            ElementData::Dim2 { kind, p } => ElementData::Dim2 { kind: *kind, p: p.map(|q| r(&q)) },
             ElementData::Arc { center, radius, start_angle, end_angle } => {
                 let span = end_angle - start_angle;
                 let s = (2.0 * phi - end_angle).rem_euclid(TAU);
@@ -571,6 +594,18 @@ impl DrawingElement {
                 max_x: center.x + radius,
                 max_y: center.y + radius,
             },
+            ElementData::Dim2 { kind, p } => {
+                let mut b = BoundingBox { min_x: f64::MAX, min_y: f64::MAX, max_x: f64::MIN, max_y: f64::MIN };
+                for (a, c) in dim2_segments(*kind, p) {
+                    for q in [a, c] {
+                        b.min_x = b.min_x.min(q.x);
+                        b.min_y = b.min_y.min(q.y);
+                        b.max_x = b.max_x.max(q.x);
+                        b.max_y = b.max_y.max(q.y);
+                    }
+                }
+                b
+            }
             ElementData::Dimension { start, end, offset } => {
                 if let Some(g) = linear_dimension_geometry(*start, *end, *offset) {
                     BoundingBox {
@@ -671,6 +706,10 @@ impl ElementData {
                 .into_iter()
                 .map(|(a, b)| dist_point_seg(p, a, b))
                 .fold(f64::MAX, f64::min),
+            ElementData::Dim2 { kind, p: pts } => dim2_segments(*kind, pts)
+                .into_iter()
+                .map(|(a, b)| dist_point_seg(p, a, b))
+                .fold(f64::MAX, f64::min),
             ElementData::Text { pos, height, rotation, text, halign, valign, width } => {
                 text::edge_distance(p, *pos, *height, *rotation, text, *halign, *valign, *width)
             }
@@ -735,6 +774,9 @@ impl ElementData {
                 (0..segs).any(|i| seg_hits_rect(points[i], points[(i + 1) % n], r))
             }
             ElementData::Dimension { start, end, offset } => dimension_segments(*start, *end, *offset)
+                .into_iter()
+                .any(|(a, b)| seg_hits_rect(a, b, r)),
+            ElementData::Dim2 { kind, p } => dim2_segments(*kind, p)
                 .into_iter()
                 .any(|(a, b)| seg_hits_rect(a, b, r)),
             ElementData::Text { pos, height, rotation, text, halign, valign, width } => {

@@ -205,7 +205,14 @@ impl Engine {
     }
 
     pub fn move_selected_to_layer(&mut self) -> usize {
-        let target = self.current_layer;
+        self.set_selected_layer(self.current_layer)
+    }
+
+    /// ย้ายวัตถุที่เลือกไป layer ที่ระบุ; คืนจำนวนชิ้นที่ย้าย
+    pub fn set_selected_layer(&mut self, target: usize) -> usize {
+        if target >= self.layers.len() {
+            return 0;
+        }
         let n = self
             .history
             .iter()
@@ -218,6 +225,7 @@ impl Engine {
         for e in self.history.iter_mut().filter(|e| e.is_selected) {
             e.layer = target;
         }
+        self.sel_rev += 1;
         let l = &self.layers[target];
         if !l.visible || l.locked {
             self.drop_selection_on_layer(target);

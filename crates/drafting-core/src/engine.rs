@@ -13,11 +13,14 @@ use crate::hatch::{self, HatchSpec};
 mod annotate;
 mod block_ops;
 mod camera;
+mod dim2;
 mod dimension;
 mod edit;
 mod element;
 mod geometry;
 mod layers;
+mod match_prop;
+mod sel_props;
 mod modify;
 mod query;
 mod render;
@@ -30,9 +33,12 @@ mod transform;
 mod view;
 
 pub use self::camera::*;
+pub use self::dim2::*;
 pub use self::dimension::*;
 pub use self::element::*;
 pub use self::geometry::*;
+pub use self::match_prop::PropSample;
+pub use self::sel_props::SelProps;
 pub use self::modify::*;
 pub use self::render::*;
 pub use self::tools::*;
@@ -78,6 +84,8 @@ pub struct Engine {
     pub snap_from: std::cell::Cell<Option<Point>>,
     /// ไลบรารีบล็อกของแบบนี้ (Insert แต่ละชิ้นถือ Arc ของนิยามเอง; ตัวนี้ไว้ให้เลือกชื่อ/บันทึกลงไฟล์)
     pub blocks: Vec<std::sync::Arc<BlockDef>>,
+    /// สไตล์ dimension ของทั้งแบบ (หัวลูกศร ขนาด ตำแหน่งตัวเลข)
+    pub dim_style: DimStyle,
 }
 
 impl Engine {
@@ -118,6 +126,7 @@ impl Engine {
             zoom_cap_key: (usize::MAX, 0),
             snap_from: std::cell::Cell::new(None),
             blocks: Vec::new(),
+            dim_style: DimStyle::default(),
         }
     }
 
@@ -138,6 +147,7 @@ impl Engine {
             history: self.history.clone(),
             layers: self.layers.clone(),
             current_layer: self.current_layer,
+            dim_style: self.dim_style,
         }
     }
 
@@ -145,6 +155,7 @@ impl Engine {
         self.history = s.history;
         self.layers = s.layers;
         self.current_layer = s.current_layer;
+        self.dim_style = s.dim_style;
         self.sel_rev += 1;
         self.last_sel_box = None;
         self.hovered_id = None;

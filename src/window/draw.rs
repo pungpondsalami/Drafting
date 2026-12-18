@@ -207,7 +207,12 @@ impl DraftingWindow {
                 DrawingMode::Trim => {}
                 DrawingMode::Extend => {}
                 DrawingMode::Hatch | DrawingMode::Text => {}
-                DrawingMode::BlockBase | DrawingMode::InsertAt => {}
+                DrawingMode::BlockBase
+                | DrawingMode::InsertAt
+                | DrawingMode::MatchProp
+                | DrawingMode::DimRadius
+                | DrawingMode::DimDiameter
+                | DrawingMode::DimAngular => {}
                 DrawingMode::Fillet | DrawingMode::Chamfer => {}
                 DrawingMode::Break | DrawingMode::PrintWindow => {}
                 DrawingMode::Rectangle => {
@@ -666,6 +671,43 @@ impl DraftingWindow {
             let _ = cr.stroke();
         }
 
+        // --- Dimension (radius / diameter / angular) ghost ---
+        {
+            let ghost = match imp.current_mode.get() {
+                DrawingMode::DimRadius | DrawingMode::DimDiameter => imp.dim_round.get().and_then(|(cx, cy, r)| {
+                    crate::engine::radial_dim(
+                        imp.current_mode.get() == DrawingMode::DimDiameter,
+                        Point { x: cx, y: cy },
+                        r,
+                        Point { x: sn_x, y: sn_y },
+                    )
+                }),
+                DrawingMode::DimAngular => {
+                    let picks = imp.dim_ang.borrow();
+                    if picks.len() == 2 {
+                        crate::engine::angular_dim(
+                            picks[0].0,
+                            picks[0].1,
+                            picks[1].0,
+                            picks[1].1,
+                            Point { x: sn_x, y: sn_y },
+                        )
+                        .ok()
+                    } else {
+                        None
+                    }
+                }
+                _ => None,
+            };
+            if let Some(g) = ghost {
+                cr.new_path();
+                cr.set_source_rgba(1.0, 0.5, 0.0, 0.8);
+                cr.set_line_width(1.5);
+                trace_ghost(cr, cam, &g);
+                let _ = cr.stroke();
+            }
+        }
+
         // --- Insert ghost ---
         if imp.current_mode.get() == DrawingMode::InsertAt {
             let params = imp.insert_params.borrow().clone();
@@ -952,6 +994,10 @@ impl DraftingWindow {
             DrawingMode::CopyBase => "COPY",
             DrawingMode::BlockBase => "BLOCK",
             DrawingMode::InsertAt => "INSERT",
+            DrawingMode::MatchProp => "MATCH",
+            DrawingMode::DimRadius => "DIM RADIUS",
+            DrawingMode::DimDiameter => "DIM DIAMETER",
+            DrawingMode::DimAngular => "DIM ANGULAR",
             DrawingMode::PrintWindow => {
                 if imp.zoom_window.get() { "ZOOM WINDOW" } else { "PRINT WINDOW" }
             }
@@ -1011,6 +1057,24 @@ impl DraftingWindow {
                 "  click first point".to_string()
             } else {
                 "  click second point".to_string()
+            }
+        } else if matches!(imp.current_mode.get(), DrawingMode::DimRadius | DrawingMode::DimDiameter) {
+            if imp.dim_round.get().is_none() {
+                "  click a circle or an arc".to_string()
+            } else {
+                "  click where the text goes | Esc: finish".to_string()
+            }
+        } else if imp.current_mode.get() == DrawingMode::DimAngular {
+            match imp.dim_ang.borrow().len() {
+                0 => "  click the first line".to_string(),
+                1 => "  click the second line".to_string(),
+                _ => "  click the arc position | Esc: finish".to_string(),
+            }
+        } else if imp.current_mode.get() == DrawingMode::MatchProp {
+            if imp.match_sample.borrow().is_none() {
+                "  click the object to copy properties from".to_string()
+            } else {
+                "  click objects to change | Esc: finish".to_string()
             }
         } else if imp.current_mode.get() == DrawingMode::BlockBase {
             "  click the base point".to_string()
@@ -1331,6 +1395,40 @@ pub(super) fn trace_element(cr: &gtk::cairo::Context, cam: &crate::engine::Camer
                 }
                 if *closed {
                     cr.close_path();
+                }
+            }
+        }
+
+        // Dimension รัศมี/เส้นผ่านศูนย์กลาง/มุม: เส้นกับส่วนโค้ง (ข้อความวาดโดย renderer)
+        ElementData::Dim2 { kind, p } => {
+            for prim in crate::engine::dim2_prims(*kind, p, &crate::engine::DimStyle::default()) {
+                match prim {
+                    crate::engine::DimPrim::Line(a, b) => {
+                        let (sa, sb) = (cam.world_to_screen(a.x, a.y), cam.world_to_screen(b.x, b.y));
+                        cr.new_sub_path();
+                        cr.move_to(sa.0, sa.1);
+                        cr.line_to(sb.0, sb.1);
+                    }
+                    crate::engine::DimPrim::Arc { center, radius, start, end } => {
+                        let c = cam.world_to_screen(center.x, center.y);
+                        cr.new_sub_path();
+                        cr.arc_negative(c.0, c.1, radius * cam.scale, -start, -end);
+                    }
+                    crate::engine::DimPrim::Poly { pts, filled } => {
+                        cr.new_sub_path();
+                        for (i, q) in pts.iter().enumerate() {
+                            let (x, y) = cam.world_to_screen(q.x, q.y);
+                            if i == 0 {
+                                cr.move_to(x, y);
+                            } else {
+                                cr.line_to(x, y);
+                            }
+                        }
+                        if filled {
+                            cr.close_path();
+                        }
+                    }
+                    crate::engine::DimPrim::Text { .. } => {}
                 }
             }
         }

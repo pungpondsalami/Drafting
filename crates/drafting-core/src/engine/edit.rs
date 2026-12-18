@@ -7,7 +7,7 @@ impl Engine {
         let i = self.index_of(id)?;
         if matches!(
             self.history[i].data,
-            ElementData::Dimension { .. } | ElementData::Fill { .. } | ElementData::Hatch { .. } | ElementData::Text { .. }
+            ElementData::Dimension { .. } | ElementData::Dim2 { .. } | ElementData::Fill { .. } | ElementData::Hatch { .. } | ElementData::Text { .. }
         ) {
             return None;
         }
