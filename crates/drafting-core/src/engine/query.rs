@@ -118,6 +118,7 @@ impl Engine {
                     f(pos.y),
                     f(*height)
                 ),
+                ElementData::Point { pos } => format!("POINT  ({}, {})", f(pos.x), f(pos.y)),
                 ElementData::Fill { loops, .. } => format!("FILL  {} loop(s)", loops.len()),
                 ElementData::Hatch { loops, .. } => format!("HATCH  {} loop(s)", loops.len()),
             };

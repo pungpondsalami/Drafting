@@ -144,6 +144,21 @@ impl Engine {
 
             match &el.data {
                 ElementData::Insert { .. } => {} // ถูกแตกเป็นวัตถุข้างในไปแล้วด้านบน
+                // --- Point: กากบาทขนาดคงที่บนจอ ---
+                ElementData::Point { pos } => {
+                    let (sx, sy) = self.camera.world_to_screen(pos.x, pos.y);
+                    let a = 5.0 * draw_scale;
+                    for (x1, y1, x2, y2) in [(sx - a, sy, sx + a, sy), (sx, sy - a, sx, sy + a)] {
+                        commands.push(RenderCommand::Line {
+                            x1,
+                            y1,
+                            x2,
+                            y2,
+                            is_selected: el.is_selected,
+                            color: col,
+                        });
+                    }
+                }
                 // --- Line ---
                 ElementData::Line { start, end } => {
                     let mid_x = (start.x + end.x) / 2.0;

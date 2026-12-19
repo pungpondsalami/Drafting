@@ -79,6 +79,8 @@ pub enum ElementData {
     },
     /// อ้างอิงบล็อก: def ใช้ร่วมกัน (Arc) แก้นิยามแล้วทุก Insert อัปเดต
     Insert { def: std::sync::Arc<BlockDef>, pos: Point, scale: f64, rotation: f64, flip: bool },
+    /// จุด (POINT): วาดเป็นกากบาทขนาดคงที่บนจอ
+    Point { pos: Point },
 }
 
 /// นิยามบล็อก: items อยู่ในพิกัดบล็อก (จุดฐาน base จะถูกวางที่ pos ตอน Insert)
@@ -178,6 +180,10 @@ impl ElementData {
 
     pub fn translate(&mut self, dx: f64, dy: f64) {
         match self {
+            ElementData::Point { pos } => {
+                pos.x += dx;
+                pos.y += dy;
+            }
             ElementData::Insert { pos, .. } => {
                 pos.x += dx;
                 pos.y += dy;
@@ -227,6 +233,7 @@ impl ElementData {
             p.y = c.y + (p.y - c.y) * k;
         };
         match self {
+            ElementData::Point { pos } => sp(pos),
             ElementData::Insert { pos, scale, .. } => {
                 sp(pos);
                 *scale *= k;
@@ -265,6 +272,7 @@ impl ElementData {
 
     pub fn ref_point(&self) -> Point {
         match self {
+            ElementData::Point { pos } => *pos,
             ElementData::Insert { pos, .. } => *pos,
             ElementData::Line { start, .. } | ElementData::Dimension { start, .. } => *start,
             ElementData::Dim2 { p, .. } => p[0],
@@ -293,6 +301,13 @@ impl ElementData {
         let mut out = self.clone();
         let mut moved = false;
         match &mut out {
+            ElementData::Point { pos } => {
+                if inside(pos) {
+                    moved = true;
+                    pos.x += dx;
+                    pos.y += dy;
+                }
+            }
             ElementData::Insert { pos, .. } => {
                 if inside(pos) {
                     moved = true;
@@ -370,6 +385,7 @@ impl ElementData {
             y: c.y + (p.x - c.x) * s + (p.y - c.y) * co,
         };
         match self {
+            ElementData::Point { pos } => ElementData::Point { pos: r(pos) },
             ElementData::Insert { def, pos, scale, rotation, flip } => ElementData::Insert {
                 def: def.clone(),
                 pos: r(pos),
@@ -435,6 +451,7 @@ impl ElementData {
         let r = |p: &Point| reflect_point(*p, a, b);
         let phi = (b.y - a.y).atan2(b.x - a.x);
         match self {
+            ElementData::Point { pos } => ElementData::Point { pos: r(pos) },
             // สะท้อน = Ref·R(rot)·S·F = R(2φ − rot + π)·S·F′ (F′ = กลับด้านตรงข้ามเดิม)
             ElementData::Insert { def, pos, scale, rotation, flip } => ElementData::Insert {
                 def: def.clone(),
@@ -559,6 +576,10 @@ impl DrawingElement {
 
     pub fn bounding_box(&self) -> BoundingBox {
         match &self.data {
+            // กรอบเผื่อไว้ 1 หน่วย: ไม่งั้นกรอบเป็นศูนย์แล้วถูกคัดทิ้งว่า "เล็กเกินเห็น" ทั้งที่กากบาทมีขนาดคงที่บนจอ
+            ElementData::Point { pos } => {
+                BoundingBox::from_points(pos.x - 1.0, pos.y - 1.0, pos.x + 1.0, pos.y + 1.0)
+            }
             ElementData::Insert { pos, .. } => {
                 let mut b = BoundingBox { min_x: f64::MAX, min_y: f64::MAX, max_x: f64::MIN, max_y: f64::MIN };
                 for leaf in self.data.leaves() {
@@ -673,6 +694,7 @@ impl ElementData {
     /// ระยะจากจุดถึงเส้นจริงของชิ้นงาน (หน่วยโลก)
     pub fn distance_to(&self, p: Point) -> f64 {
         match self {
+            ElementData::Point { pos } => (p.x - pos.x).hypot(p.y - pos.y),
             ElementData::Insert { .. } => self
                 .leaves()
                 .iter()
@@ -738,6 +760,9 @@ impl ElementData {
     /// สำหรับ crossing select: ส่วนใดส่วนหนึ่งของเส้นอยู่ในกรอบหรือไม่
     pub fn touches_rect(&self, r: &BoundingBox) -> bool {
         match self {
+            ElementData::Point { pos } => {
+                pos.x >= r.min_x && pos.x <= r.max_x && pos.y >= r.min_y && pos.y <= r.max_y
+            }
             ElementData::Insert { .. } => self.leaves().iter().any(|l| l.touches_rect(r)),
             ElementData::Line { start, end } => seg_hits_rect(*start, *end, r),
             ElementData::Circle { center, radius } => {

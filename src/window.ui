@@ -191,6 +191,39 @@
                   </object>
                 </child>
                 <child>
+                  <object class="GtkMenuButton" id="btn_shapes">
+                    <property name="icon-name">shapes-more-symbolic</property>
+                    <property name="tooltip-text">More shapes: Polygon (POL), Point (PO), Spline (SPL)</property>
+                    <property name="popover">
+                      <object class="GtkPopover">
+                        <child>
+                          <object class="GtkBox">
+                            <property name="orientation">vertical</property>
+                            <child>
+                              <object class="GtkButton" id="btn_shape_polygon">
+                                <property name="label">Polygon (POL)</property>
+                                <property name="has-frame">false</property>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkButton" id="btn_shape_point">
+                                <property name="label">Point (PO)</property>
+                                <property name="has-frame">false</property>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkButton" id="btn_shape_spline">
+                                <property name="label">Spline (SPL)</property>
+                                <property name="has-frame">false</property>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+                <child>
                   <object class="GtkMenuButton" id="btn_dimension">
                     <property name="icon-name">ruler-outline-horizontal-symbolic</property>
                     <property name="tooltip-text">Dimension: Linear (D), Radius (DR), Diameter (DD), Angular (DA)</property>

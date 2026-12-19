@@ -8,7 +8,7 @@ A simple 2D CAD application for Linux, built with GTK4 and libadwaita. A Windows
 
 ## Features
 
-- Draw lines, circles, 3-point arcs, polylines, rectangles, ellipses and dimensions (linear, radius, diameter, angular; see [Dimensions](#dimensions))
+- Draw lines, circles, 3-point arcs, polylines, rectangles, ellipses, regular polygons, smooth curves through points (spline), points and dimensions (polygon, point and spline are under the More shapes button in the left dock) (linear, radius, diameter, angular; see [Dimensions](#dimensions))
 - Grips: drag the small squares on selected objects to change them directly (ends, centres, radius, dimension text)
 - Dimension style: arrowhead (filled, open, tick, dot), arrow size, text height and the number above or in the line, one style for the whole drawing and saved in the DXF
 - Object snap: endpoint, midpoint, center, quadrant, intersection, perpendicular, tangent and nearest, each toggleable from the snap settings dock
@@ -63,7 +63,8 @@ DXF and DWG files are read, and DXF files are written, with [acadrust](https://c
 | Circle | Yes | Yes |
 | Arc | Yes | Yes |
 | LWPolyline | Yes (segments with a bulge are converted to arcs) | Yes |
-| Spline | Yes (flattened to a polyline) | Saved as a polyline |
+| Spline | Yes (flattened to a polyline) | Saved as a polyline (also for splines drawn in Drafting) |
+| Point | Yes (not on the `Defpoints` layer) | Yes |
 | Ellipse | Yes (flattened to a polyline) | Saved as a polyline |
 | Dimensions drawn in Drafting (linear, radius, diameter, angular) | - | Saved as plain lines, arcs, arrowheads and TEXT; the style (arrow, sizes, text position) is stored in the DIMSTYLE table and read back from files saved by Drafting |
 | Layers | Yes (true color, on/off, lock, line weight, linetype) | Yes |
@@ -184,6 +185,9 @@ Type commands in the command bar at the bottom:
 | `sc`, `scale` | Scale the selected objects (select first) |
 | `rec`, `rect`, `rectangle` | Rectangle tool |
 | `el`, `ellipse` | Ellipse tool |
+| `po`, `point` | Place points: each click puts a cross (fixed size on screen); repeat until `Esc`. Point snap works like an endpoint |
+| `spl`, `spline` | Smooth curve through the points you click, `Enter` to finish. `spl c` closes it (click the first point again or press Enter), `spl o` goes back to open |
+| `pol`, `polygon` | Regular polygon: click the centre, then a corner. `pol 8` sets 8 sides, `pol c` makes the second click the middle of a side instead, `pol i` goes back to corners |
 | `m`, `move` | Move the selected objects with a base point (select first) |
 | `co`, `cp` | Copy the selected objects with a base point (select first) |
 | `br`, `break` | Break tool |
@@ -348,7 +352,7 @@ Select objects and small squares appear on them. Click one and drag; it follows 
 | Circle | centre (move), four points on the circle (change the radius) |
 | Arc | centre (move), both ends (change the angle), middle (change the radius) |
 | Polyline | every vertex |
-| Text, block | the insertion point |
+| Text, block, point | the insertion point |
 | Linear dimension | both points, and the middle of the dimension line (the distance from the object) |
 | Radius, diameter, angular dimension | every point; the text point moves the number and the arrow without changing the measured value |
 
@@ -410,6 +414,7 @@ Open the panel with the layers button in the right dock (or type `la`).
 - Blocks are limited to one file: there is no block library, no way to redefine a block, and no Wblock. Inserts with different X/Y scale and MINSERT arrays are exploded when a file is opened.
 - Dimensions from a file are plain lines and text, not editable dimensions.
 - The dimension style is one for the whole drawing; a single dimension can't have its own.
+- A spline drawn in Drafting is kept as a polyline of many short segments, not as a true spline, so its fit points can't be edited afterwards (draw it again, or use the grips on the polyline).
 - Block attributes (ATTRIB) are not shown.
 - DWG files can be opened but not saved; use Save As to write a DXF.
 - Linetypes that contain text or shapes are drawn as plain dashes.

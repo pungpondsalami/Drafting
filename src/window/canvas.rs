@@ -1009,6 +1009,64 @@ impl DraftingWindow {
                             }
                         }
 
+                        DrawingMode::PlacePoint => {
+                            let (sx, sy, _) = d.get_input_snap(
+                                wx,
+                                wy,
+                                imp.snap_enabled.get(),
+                                &imp.snap_settings.get(),
+                            );
+                            d.checkpoint();
+                            d.push_new(ElementData::Point { pos: Point { x: sx, y: sy } });
+                        }
+
+                        DrawingMode::Spline => {
+                            let (sx, sy, sk) = d.get_input_snap(
+                                wx,
+                                wy,
+                                imp.snap_enabled.get(),
+                                &imp.snap_settings.get(),
+                            );
+                            let (sx, sy) = if sk.is_none() { obj.ortho_apply((sx, sy)) } else { (sx, sy) };
+                            let p = Point { x: sx, y: sy };
+                            let mut pts = imp.pending_points.borrow_mut();
+                            let close = imp.spline_closed.get()
+                                && pts.len() >= 3
+                                && (p.x - pts[0].x).hypot(p.y - pts[0].y) <= 8.0 / d.camera.scale;
+                            if close {
+                                let fit: Vec<Point> = pts.drain(..).collect();
+                                if let Some(data) = spline_through(&fit, true) {
+                                    d.checkpoint();
+                                    d.push_new(data);
+                                }
+                            } else if pts.last().map_or(true, |l| (l.x - p.x).hypot(l.y - p.y) > 1e-9) {
+                                pts.push(p);
+                            }
+                        }
+
+                        DrawingMode::Polygon => {
+                            let (sx, sy, _) = d.get_input_snap(
+                                wx,
+                                wy,
+                                imp.snap_enabled.get(),
+                                &imp.snap_settings.get(),
+                            );
+                            match imp.start_pos.get() {
+                                None => imp.start_pos.set(Some((sx, sy))),
+                                Some((ax, ay)) => {
+                                    let (n, circ) = imp.polygon_cfg.get();
+                                    let n = if n < 3 { 6 } else { n };
+                                    if let Some(data) =
+                                        polygon(Point { x: ax, y: ay }, Point { x: sx, y: sy }, n, circ)
+                                    {
+                                        d.checkpoint();
+                                        d.push_new(data);
+                                        imp.start_pos.set(None);
+                                    }
+                                }
+                            }
+                        }
+
                         DrawingMode::Break => match imp.corner_first.get() {
                             None => match d.break_pick(wx, wy) {
                                 Some(id) => {

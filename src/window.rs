@@ -33,7 +33,7 @@ use crate::hatch::{HatchKind, HatchSpec};
 use crate::renderer::{CairoRenderer, Renderer};
 use drafting_core::autosave::{new_autosave_id, read_backup_meta, write_atomic};
 use drafting_core::dxf_io::{dxf_to_elements, engine_to_dxf_bytes};
-use drafting_core::geom::{ellipse_in_box, nice_number};
+use drafting_core::geom::{ellipse_in_box, nice_number, polygon, spline_through};
 use drafting_core::print::{PAPERS, PRINT_MARGIN_MM, PRINT_SCALES, PX_MM, print_prepare};
 
 mod anim;

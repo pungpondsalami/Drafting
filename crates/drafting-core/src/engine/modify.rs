@@ -197,6 +197,7 @@ pub(super) fn offset_data(data: &ElementData, side: Point, dist: f64) -> Result<
         ElementData::Fill { .. } => Err("Filled shapes can't be offset"),
         ElementData::Hatch { .. } => Err("Hatches can't be offset"),
         ElementData::Text { .. } => Err("Text can't be offset"),
+        ElementData::Point { .. } => Err("Points can't be offset"),
         ElementData::Insert { .. } => Err("Blocks can't be offset (explode first)"),
     }
 }
@@ -322,6 +323,7 @@ pub(super) fn trim_data(
         ElementData::Fill { .. } => Err("Filled shapes can't be trimmed"),
         ElementData::Hatch { .. } => Err("Hatches can't be trimmed"),
         ElementData::Text { .. } => Err("Text can't be trimmed"),
+        ElementData::Point { .. } => Err("Points can't be trimmed"),
         ElementData::Insert { .. } => Err("Blocks can't be trimmed (explode first)"),
     }
 }
@@ -406,6 +408,7 @@ pub(super) fn extend_data(
         ElementData::Fill { .. } => Err("Filled shapes can't be extended"),
         ElementData::Hatch { .. } => Err("Hatches can't be extended"),
         ElementData::Text { .. } => Err("Text can't be extended"),
+        ElementData::Point { .. } => Err("Points can't be extended"),
         ElementData::Insert { .. } => Err("Blocks can't be extended (explode first)"),
     }
 }

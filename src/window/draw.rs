@@ -203,6 +203,7 @@ impl DraftingWindow {
                 DrawingMode::Array => {}
                 DrawingMode::Move => {}
                 DrawingMode::Arc | DrawingMode::Polyline | DrawingMode::Offset => {}
+                DrawingMode::PlacePoint | DrawingMode::Spline => {}
                 DrawingMode::Area => {}
                 DrawingMode::Trim => {}
                 DrawingMode::Extend => {}
@@ -219,6 +220,23 @@ impl DraftingWindow {
                     let a = cam.world_to_screen(sx, sy);
                     let b = cam.world_to_screen(sn_x, sn_y);
                     cr.rectangle(a.0.min(b.0), a.1.min(b.1), (a.0 - b.0).abs(), (a.1 - b.1).abs());
+                }
+                DrawingMode::Polygon => {
+                    let (n, circ) = imp.polygon_cfg.get();
+                    let n = if n < 3 { 6 } else { n };
+                    if let Some(ElementData::Polyline { points, .. }) =
+                        polygon(Point { x: sx, y: sy }, Point { x: sn_x, y: sn_y }, n, circ)
+                    {
+                        for (i, p) in points.iter().enumerate() {
+                            let (px, py) = cam.world_to_screen(p.x, p.y);
+                            if i == 0 {
+                                cr.move_to(px, py);
+                            } else {
+                                cr.line_to(px, py);
+                            }
+                        }
+                        cr.close_path();
+                    }
                 }
                 DrawingMode::Ellipse => {
                     let a = cam.world_to_screen(sx, sy);
@@ -390,6 +408,34 @@ impl DraftingWindow {
         {
             let pending = imp.pending_points.borrow();
             let mode = imp.current_mode.get();
+            if !pending.is_empty() && mode == DrawingMode::Spline {
+                { let k = crate::theme::ink(); cr.set_source_rgba(k, k, k, 0.5); }
+                cr.set_line_width(2.0);
+                let mut fit: Vec<Point> = pending.clone();
+                fit.push(Point { x: sn_x, y: sn_y });
+                if let Some(ElementData::Polyline { points, .. }) =
+                    spline_through(&fit, imp.spline_closed.get() && fit.len() >= 3)
+                {
+                    for (i, p) in points.iter().enumerate() {
+                        let (px, py) = cam.world_to_screen(p.x, p.y);
+                        if i == 0 {
+                            cr.move_to(px, py);
+                        } else {
+                            cr.line_to(px, py);
+                        }
+                    }
+                    if imp.spline_closed.get() && fit.len() >= 3 {
+                        cr.close_path();
+                    }
+                }
+                let _ = cr.stroke();
+                // จุดที่คลิกแล้ว
+                for q in pending.iter() {
+                    let (px, py) = cam.world_to_screen(q.x, q.y);
+                    cr.rectangle(px - 2.5, py - 2.5, 5.0, 5.0);
+                }
+                let _ = cr.fill();
+            }
             if !pending.is_empty() && (mode == DrawingMode::Arc || mode == DrawingMode::Polyline) {
                 { let k = crate::theme::ink(); cr.set_source_rgba(k, k, k, 0.5); }
                 cr.set_line_width(2.0);
@@ -1009,6 +1055,9 @@ impl DraftingWindow {
             DrawingMode::Text => "TEXT",
             DrawingMode::Rectangle => "RECTANGLE",
             DrawingMode::Ellipse => "ELLIPSE",
+            DrawingMode::Polygon => "POLYGON",
+            DrawingMode::PlacePoint => "POINT",
+            DrawingMode::Spline => "SPLINE",
             DrawingMode::Break => "BREAK",
             DrawingMode::Stretch => "STRETCH",
             DrawingMode::Distance => "DISTANCE",
@@ -1050,6 +1099,29 @@ impl DraftingWindow {
                 "  click first corner".to_string()
             } else {
                 "  click opposite corner".to_string()
+            }
+        } else if imp.current_mode.get() == DrawingMode::PlacePoint {
+            "  click to place a point (Esc to finish)".to_string()
+        } else if imp.current_mode.get() == DrawingMode::Spline {
+            let msg = imp.offset_msg.borrow();
+            let base = if imp.pending_points.borrow().is_empty() {
+                "  click the first point".to_string()
+            } else if imp.spline_closed.get() {
+                "  click the next point, click the first point or press Enter to close".to_string()
+            } else {
+                "  click the next point, Enter to finish".to_string()
+            };
+            if msg.is_empty() { base } else { format!("{base} | {msg}") }
+        } else if imp.current_mode.get() == DrawingMode::Polygon {
+            let (n, circ) = imp.polygon_cfg.get();
+            let n = if n < 3 { 6 } else { n };
+            let kind = if circ { "circumscribed" } else { "inscribed" };
+            if imp.start_pos.get().is_none() {
+                format!("  click the centre ({n} sides, {kind}; type: pol N, c or i)")
+            } else if circ {
+                "  click the middle of one side".to_string()
+            } else {
+                "  click a corner".to_string()
             }
         } else if imp.current_mode.get() == DrawingMode::Break {
             let step = if imp.corner_first.get().is_none() {
@@ -1495,7 +1567,7 @@ pub(super) fn trace_ghost(cr: &gtk::cairo::Context, cam: &crate::engine::Camera,
                 cr.close_path();
             }
         }
-        ElementData::Text { pos, .. } => {
+        ElementData::Text { pos, .. } | ElementData::Point { pos } => {
             let (x, y) = cam.world_to_screen(pos.x, pos.y);
             cr.move_to(x - 4.0, y);
             cr.line_to(x + 4.0, y);

@@ -63,6 +63,14 @@ pub struct DraftingWindow {
     #[template_child]
     pub btn_redo: TemplateChild<gtk::Button>,
     #[template_child]
+    pub btn_shapes: TemplateChild<gtk::MenuButton>,
+    #[template_child]
+    pub btn_shape_polygon: TemplateChild<gtk::Button>,
+    #[template_child]
+    pub btn_shape_point: TemplateChild<gtk::Button>,
+    #[template_child]
+    pub btn_shape_spline: TemplateChild<gtk::Button>,
+    #[template_child]
     pub btn_dimension: TemplateChild<gtk::MenuButton>,
     #[template_child]
     pub btn_dim_linear: TemplateChild<gtk::Button>,
@@ -210,6 +218,10 @@ pub struct DraftingWindow {
     pub match_sample: RefCell<Option<crate::engine::PropSample>>,
     /// Dimension รัศมี/เส้นผ่านศูนย์กลาง: วงกลมที่เลือกแล้ว (cx, cy, r)
     pub dim_round: Cell<Option<(f64, f64, f64)>>,
+    /// Polygon: จำนวนด้าน (0 = ยังไม่เคยตั้ง ใช้ 6) และ true = กลางด้านอยู่ที่จุดที่คลิก
+    pub polygon_cfg: Cell<(usize, bool)>,
+    /// Spline: true = เส้นโค้งปิด
+    pub spline_closed: Cell<bool>,
     /// Dimension มุม: เส้นที่คลิกแล้ว (ปลายเส้น 2 จุด, จุดที่คลิก)
     pub dim_ang: RefCell<Vec<((crate::engine::Point, crate::engine::Point), crate::engine::Point)>>,
     pub array_count: Cell<i32>,
@@ -402,6 +414,15 @@ impl ObjectImpl for DraftingWindow {
                     && !obj.imp().pending_points.borrow().is_empty()
                 {
                     obj.finish_polyline();
+                    return glib::Propagation::Stop;
+                }
+                // Enter: จบ spline
+                if (key == gdk::Key::Return || key == gdk::Key::KP_Enter)
+                    && !typing
+                    && obj.imp().current_mode.get() == DrawingMode::Spline
+                    && !obj.imp().pending_points.borrow().is_empty()
+                {
+                    obj.finish_spline();
                     return glib::Propagation::Stop;
                 }
 
@@ -721,6 +742,22 @@ impl ObjectImpl for DraftingWindow {
         ));
 
         // --- UI Actions ---
+
+        // More shapes: Polygon / Point / Spline
+        for (btn, mode) in [
+            (&self.btn_shape_polygon, DrawingMode::Polygon),
+            (&self.btn_shape_point, DrawingMode::PlacePoint),
+            (&self.btn_shape_spline, DrawingMode::Spline),
+        ] {
+            btn.connect_clicked(glib::clone!(
+                #[weak]
+                obj,
+                move |_| {
+                    obj.imp().btn_shapes.popdown();
+                    obj.set_tool(mode);
+                }
+            ));
+        }
 
         // dimension
         self.btn_dim_linear.connect_clicked(glib::clone!(
@@ -1170,6 +1207,30 @@ impl ObjectImpl for DraftingWindow {
                             }
                         }
                         true
+                    } else if first == "spl" || first == "spline" {
+                        obj.set_tool(DrawingMode::Spline);
+                        match parts.next() {
+                            Some("c") => obj.imp().spline_closed.set(true),
+                            Some("o") => obj.imp().spline_closed.set(false),
+                            _ => {}
+                        }
+                        true
+                    } else if first == "pol" || first == "polygon" {
+                        obj.set_tool(DrawingMode::Polygon);
+                        let (mut n, mut circ) = obj.imp().polygon_cfg.get();
+                        for a in parts.by_ref() {
+                            match a {
+                                "c" => circ = true,
+                                "i" => circ = false,
+                                _ => {
+                                    if let Ok(v) = a.parse::<usize>() {
+                                        n = v.clamp(3, 1024);
+                                    }
+                                }
+                            }
+                        }
+                        obj.imp().polygon_cfg.set((n, circ));
+                        true
                     } else if first == "of" || first == "offset" {
                         obj.set_tool(DrawingMode::Offset);
                         if let Some(v) = parts.next().and_then(|s| s.parse::<f64>().ok()) {
@@ -1276,6 +1337,7 @@ impl ObjectImpl for DraftingWindow {
                         "tx" | "text" => obj.set_tool(DrawingMode::Text),
                         "rec" | "rect" | "rectangle" => obj.set_tool(DrawingMode::Rectangle),
                         "el" | "ellipse" => obj.set_tool(DrawingMode::Ellipse),
+                        "po" | "point" => obj.set_tool(DrawingMode::PlacePoint),
                         "br" | "break" => obj.set_tool(DrawingMode::Break),
                         "st" | "stretch" => obj.set_tool(DrawingMode::Stretch),
                         "m" | "move" => obj.set_tool(DrawingMode::MoveBase),

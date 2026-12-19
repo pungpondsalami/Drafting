@@ -46,6 +46,12 @@ pub enum ToolMode {
     DimDiameter,
     /// Dimension angular (da): คลิกเส้นสองเส้น แล้วคลิกตำแหน่งส่วนโค้ง
     DimAngular,
+    /// Polygon (pol): คลิกจุดศูนย์กลาง แล้วคลิกมุม (หรือกลางด้าน) ของรูป
+    Polygon,
+    /// Point (po): คลิกวางจุด (ซ้ำได้จนกด Esc)
+    PlacePoint,
+    /// Spline (spl): คลิกจุดที่เส้นโค้งผ่าน แล้วกด Enter
+    Spline,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

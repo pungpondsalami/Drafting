@@ -163,7 +163,7 @@ pub(super) fn prims(d: &ElementData) -> Vec<Prim> {
             (0..segs).map(|i| Prim::Seg(points[i], points[(i + 1) % n])).collect()
         }
         ElementData::Insert { .. } => d.leaves().iter().flat_map(prims).collect(),
-        ElementData::Dimension { .. } | ElementData::Dim2 { .. } | ElementData::Fill { .. } | ElementData::Hatch { .. } | ElementData::Text { .. } => vec![],
+        ElementData::Point { .. } | ElementData::Dimension { .. } | ElementData::Dim2 { .. } | ElementData::Fill { .. } | ElementData::Hatch { .. } | ElementData::Text { .. } => vec![],
     }
 }
 

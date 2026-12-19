@@ -42,5 +42,6 @@
     <file>icons/edit-copy-symbolic.svg</file>
     <file>icons/ruler-angled-symbolic.svg</file>
     <file>icons/group-symbolic.svg</file>
+    <file>icons/shapes-more-symbolic.svg</file>
   </gresource>
 </gresources>

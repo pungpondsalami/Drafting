@@ -95,6 +95,7 @@ impl Engine {
         for data in &elems {
             match data {
                 ElementData::Insert { .. } => {}
+                ElementData::Point { pos } => consider(*pos, SnapKind::Endpoint),
                 ElementData::Line { start, end } => {
                     consider(*start, SnapKind::Endpoint);
                     consider(*end, SnapKind::Endpoint);

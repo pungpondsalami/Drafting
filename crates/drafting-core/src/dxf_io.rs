@@ -457,6 +457,9 @@ fn convert_entities(doc: &acadrust::CadDocument, ents: &[acadrust::EntityType], 
                 start: Point { x: l.start.x, y: l.start.y },
                 end: Point { x: l.end.x, y: l.end.y },
             }),
+            EntityType::Point(p) if !lname.eq_ignore_ascii_case("defpoints") => {
+                out.push(ElementData::Point { pos: Point { x: p.location.x, y: p.location.y } })
+            }
             EntityType::Circle(c) => out.push(crate::blocks::circle_element(c)),
             EntityType::Arc(a) => out.push(crate::blocks::arc_element(a)),
             EntityType::LwPolyline(p) if p.vertices.len() >= 2 => {
@@ -745,6 +748,7 @@ fn write_element(
             )?,
             // dimension ทุกชนิดถูกแตกเป็นวัตถุธรรมดาก่อนถึงตรงนี้ (ดู write_element ด้านบน)
             ElementData::Dimension { .. } | ElementData::Dim2 { .. } => {}
+            ElementData::Point { pos } => push(EntityType::Point(acadrust::entities::Point::from_coords(pos.x, pos.y, 0.0)))?,
             ElementData::Polyline { points, closed } => {
                 let mut p = LwPolyline::new();
                 p.vertices = points.iter().map(|q| LwVertex::from_coords(q.x, q.y)).collect();

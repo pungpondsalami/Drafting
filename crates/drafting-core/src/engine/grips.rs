@@ -58,7 +58,9 @@ impl ElementData {
                 polar(*center, *radius, (start_angle + end_angle) / 2.0),
             ],
             ElementData::Polyline { points, .. } => points.clone(),
-            ElementData::Text { pos, .. } | ElementData::Insert { pos, .. } => vec![*pos],
+            ElementData::Text { pos, .. } | ElementData::Insert { pos, .. } | ElementData::Point { pos } => {
+                vec![*pos]
+            }
             ElementData::Dimension { start, end, offset } => {
                 let (px, py) = perp(*start, *end);
                 let m = mid(*start, *end);
@@ -124,7 +126,7 @@ impl ElementData {
                 _ => return None,
             },
             ElementData::Polyline { points, .. } => *points.get_mut(i)? = to,
-            ElementData::Text { pos, .. } | ElementData::Insert { pos, .. } => {
+            ElementData::Text { pos, .. } | ElementData::Insert { pos, .. } | ElementData::Point { pos } => {
                 if i != 0 {
                     return None;
                 }

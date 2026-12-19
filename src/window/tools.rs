@@ -29,6 +29,7 @@ impl DraftingWindow {
             | DrawingMode::Circle
             | DrawingMode::Rectangle
             | DrawingMode::Ellipse
+            | DrawingMode::Polygon
             | DrawingMode::Mirror
             | DrawingMode::Rotate
             | DrawingMode::Scale
@@ -37,7 +38,7 @@ impl DraftingWindow {
             | DrawingMode::MoveBase
             | DrawingMode::CopyBase => imp.start_pos.get(),
             DrawingMode::Dimension if imp.dimension_step.get() == 1 => imp.start_pos.get(),
-            DrawingMode::Polyline | DrawingMode::Arc => {
+            DrawingMode::Polyline | DrawingMode::Arc | DrawingMode::Spline => {
                 imp.pending_points.borrow().last().map(|p| (p.x, p.y))
             }
             _ => None,
@@ -328,6 +329,12 @@ impl DraftingWindow {
             (&imp.btn_copy, DrawingMode::CopyBase),
         ];
 
+        if matches!(mode, DrawingMode::Polygon | DrawingMode::PlacePoint | DrawingMode::Spline) {
+            imp.btn_shapes.add_css_class("tool-active");
+        } else {
+            imp.btn_shapes.remove_css_class("tool-active");
+        }
+
         if matches!(
             mode,
             DrawingMode::Dimension | DrawingMode::DimRadius | DrawingMode::DimDiameter | DrawingMode::DimAngular
@@ -424,6 +431,35 @@ impl DraftingWindow {
                     let mut d = d_ref.borrow_mut();
                     d.checkpoint();
                     d.push_new(ElementData::Polyline { points, closed: false });
+                }
+            }
+            page.child().queue_draw();
+        }
+    }
+
+    /// จบ spline (กด Enter): เส้นโค้งผ่านทุกจุดที่คลิก
+    pub(super) fn finish_spline(&self) {
+        let imp = self.imp();
+        let fit: Vec<Point> = imp.pending_points.borrow_mut().drain(..).collect();
+        let data = spline_through(&fit, imp.spline_closed.get());
+        if let Some(page) = imp.tab_view.selected_page() {
+            match data {
+                Some(data) => {
+                    {
+                        let pages = imp.pages.borrow();
+                        if let Some(d_ref) = pages.get(&page) {
+                            let mut d = d_ref.borrow_mut();
+                            d.checkpoint();
+                            d.push_new(data);
+                        }
+                    }
+                }
+                None => {
+                    *imp.offset_msg.borrow_mut() = if imp.spline_closed.get() {
+                        "A closed spline needs at least 3 points".into()
+                    } else {
+                        "A spline needs at least 2 points".into()
+                    };
                 }
             }
             page.child().queue_draw();
