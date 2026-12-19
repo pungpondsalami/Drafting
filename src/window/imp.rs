@@ -214,6 +214,13 @@ pub struct DraftingWindow {
     pub sel_layer_drop: RefCell<Option<gtk::DropDown>>,
     pub sel_color_btn: RefCell<Option<gtk::ColorDialogButton>>,
     pub sel_key: Cell<(usize, u64)>,
+    pub props_rev: RefCell<Option<gtk::Revealer>>,
+    pub props_btn: RefCell<Option<gtk::ToggleButton>>,
+    pub props_title: RefCell<Option<gtk::Label>>,
+    pub props_body: RefCell<Option<gtk::Box>>,
+    /// (หน้า, id วัตถุ, จำนวนที่เลือก, key ของช่อง) ของแผงที่สร้างอยู่ — เปลี่ยนเมื่อไรก็สร้างแถวใหม่
+    pub props_sig: RefCell<(usize, u64, usize, Vec<&'static str>)>,
+    pub props_rows: RefCell<Vec<(drafting_core::engine::PropField, gtk::Widget)>>,
     #[template_child]
     pub btn_layer_add: TemplateChild<gtk::Button>,
     #[template_child]
@@ -517,6 +524,18 @@ impl ObjectImpl for DraftingWindow {
                         obj.cancel_action(false);
                         return glib::Propagation::Stop;
                     }
+                }
+
+                // Ctrl+A = เลือกทั้งหมด
+                if is_ctrl && !is_shift && !typing && (key == gdk::Key::a || key == gdk::Key::A) {
+                    obj.with_engine(|d| d.select_all());
+                    return glib::Propagation::Stop;
+                }
+
+                // Ctrl+1 = แผง Properties
+                if is_ctrl && !is_shift && key == gdk::Key::_1 {
+                    obj.toggle_props();
+                    return glib::Propagation::Stop;
                 }
 
                 // Save / Save As / Open
@@ -1416,11 +1435,12 @@ impl ObjectImpl for DraftingWindow {
                         "xp" | "explode" => {
                             let n = obj.with_engine(|d| d.explode_selected()).unwrap_or(0);
                             *obj.imp().offset_msg.borrow_mut() = if n == 0 {
-                                "Select polylines or blocks first, then EXPLODE (XP)".to_string()
+                                "Select polylines, splines or blocks first, then EXPLODE (XP)".to_string()
                             } else {
                                 format!("Exploded {} object(s)", n)
                             };
                         }
+                        "pr" | "prop" | "props" | "properties" => obj.toggle_props(),
                         "la" | "layer" | "layers" => {
                             let b = &obj.imp().btn_layers;
                             b.set_active(!b.is_active());

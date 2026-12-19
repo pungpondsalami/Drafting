@@ -116,6 +116,38 @@ impl Engine {
         }
     }
 
+    /// เลือกทุกวัตถุที่มองเห็นและไม่ล็อก (Ctrl+A); คืนจำนวนที่เลือก
+    pub fn select_all(&mut self) -> usize {
+        self.finish_move();
+        self.sel_rev += 1;
+        self.last_sel_box = None;
+        let mut n = 0;
+        for i in 0..self.history.len() {
+            let ok = self.pickable(i);
+            self.history[i].is_selected = ok;
+            n += ok as usize;
+        }
+        n
+    }
+
+    /// วัตถุใต้จุดนี้ (id, เลือกอยู่หรือไม่) — ใช้กับเมนูคลิกขวา
+    pub fn object_at(&self, wx: f64, wy: f64) -> Option<(u64, bool)> {
+        let id = self.pick_at(wx, wy)?;
+        let i = self.index_of(id)?;
+        Some((id, self.history[i].is_selected))
+    }
+
+    /// มีวัตถุที่เลือกอยู่กี่ชิ้น / มีชิ้นที่ Explode ได้ (polyline, spline, block) ไหม
+    pub fn selection_summary(&self) -> (usize, bool) {
+        let mut n = 0;
+        let mut can = false;
+        for e in self.history.iter().filter(|e| e.is_selected) {
+            n += 1;
+            can |= matches!(e.data, ElementData::Polyline { .. } | ElementData::Spline { .. } | ElementData::Insert { .. });
+        }
+        (n, can)
+    }
+
     pub fn deselect_all(&mut self) {
         self.sel_rev += 1;
         self.last_sel_box = None;

@@ -162,6 +162,9 @@ pub(super) fn prims(d: &ElementData) -> Vec<Prim> {
             let segs = if *closed { n } else { n.saturating_sub(1) };
             (0..segs).map(|i| Prim::Seg(points[i], points[(i + 1) % n])).collect()
         }
+        ElementData::Spline { fit } => {
+            crate::nurbs::spline_polyline(fit).windows(2).map(|w| Prim::Seg(w[0], w[1])).collect()
+        }
         ElementData::Insert { .. } => d.leaves().iter().flat_map(prims).collect(),
         ElementData::Point { .. } | ElementData::Dimension { .. } | ElementData::Dim2 { .. } | ElementData::Fill { .. } | ElementData::Hatch { .. } | ElementData::Text { .. } => vec![],
     }

@@ -233,6 +233,7 @@ impl DraftingWindow {
     pub(super) fn setup_layout_mode(&self) {
         let imp = self.imp();
         crate::theme::attach_menu(self.upcast_ref::<gtk::Widget>());
+        self.build_props_panel();
         self.setup_tool_dock();
         let Some(overlay) = imp.tab_view.parent().and_then(|p| p.downcast::<gtk::Overlay>().ok())
         else {

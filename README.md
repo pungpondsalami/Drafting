@@ -63,7 +63,7 @@ DXF and DWG files are read, and DXF files are written, with [acadrust](https://c
 | Circle | Yes | Yes |
 | Arc | Yes | Yes |
 | LWPolyline | Yes (segments with a bulge are converted to arcs) | Yes |
-| Spline | Yes (flattened to a polyline) | Saved as a polyline (also for splines drawn in Drafting) |
+| Spline | Yes (a spline whose fit points reproduce its curve stays editable; any other spline is flattened to a polyline) | Saved as a real SPLINE (an open spline drawn in Drafting; a closed one is saved as a polyline) |
 | Point | Yes (not on the `Defpoints` layer) | Yes |
 | Ellipse | Yes (flattened to a polyline) | Saved as a polyline |
 | Dimensions drawn in Drafting (linear, radius, diameter, angular) | - | Saved as plain lines, arcs, arrowheads and TEXT; the style (arrow, sizes, text position) is stored in the DIMSTYLE table and read back from files saved by Drafting |
@@ -162,6 +162,8 @@ cargo run
 | `Ctrl` + `F` | Zoom to fit (in a layout: fit the sheet) |
 | `F8` | Toggle Ortho |
 | `F9` | Toggle Snap |
+| `Ctrl` + `A` | Select all visible, unlocked objects |
+| `Ctrl` + `1` | Show or hide the Properties panel |
 | `Ctrl` + `P` | Print |
 | `Ctrl` + `C` / `X` / `V` | Copy / Cut / Paste (`Ctrl` + `Shift` + `V` pastes in place) |
 
@@ -186,7 +188,7 @@ Type commands in the command bar at the bottom:
 | `rec`, `rect`, `rectangle` | Rectangle tool |
 | `el`, `ellipse` | Ellipse tool |
 | `po`, `point` | Place points: each click puts a cross (fixed size on screen); repeat until `Esc`. Point snap works like an endpoint |
-| `spl`, `spline` | Smooth curve through the points you click, `Enter` to finish. `spl c` closes it (click the first point again or press Enter), `spl o` goes back to open |
+| `spl`, `spline` | Smooth curve through the points you click, `Enter` to finish. An open spline is a real spline (see [Limitations](#limitations)); `spl c` makes a closed curve (click the first point again or press `Enter`), `spl o` goes back to open |
 | `pol`, `polygon` | Regular polygon: click the centre, then a corner. `pol 8` sets 8 sides, `pol c` makes the second click the middle of a side instead, `pol i` goes back to corners |
 | `m`, `move` | Move the selected objects with a base point (select first) |
 | `co`, `cp` | Copy the selected objects with a base point (select first) |
@@ -212,6 +214,7 @@ Type commands in the command bar at the bottom:
 | `tx`, `text` | Text tool |
 | `del`, `delete`, `erase` | Delete the selected objects |
 | `la`, `layer`, `layers` | Show or hide the Layers panel |
+| `pr`, `props`, `properties` | Show or hide the Properties panel |
 | `ar`, `array` | Array (rectangular or polar) |
 | `ortho`, `or` | Toggle Ortho |
 | `cursorsize [1-100]` | Crosshair size in % of the view (100 = full screen) |
@@ -323,7 +326,7 @@ Start Fillet (`f`, or `f 5` to set the radius) or Chamfer (`ch`, or `ch 5` to se
 
 ## Explode
 
-Select polylines or blocks and type `xp` (or `explode`). Each polyline becomes separate lines, on the same layer and with the same colour and line style; a closed polyline gets its closing line too. A block is exploded one level: nested blocks stay blocks. The new objects stay selected and the step can be undone.
+Select polylines, splines or blocks and type `xp` (or `explode`). A spline becomes one polyline (explode again for lines). Each polyline becomes separate lines, on the same layer and with the same colour and line style; a closed polyline gets its closing line too. A block is exploded one level: nested blocks stay blocks. The new objects stay selected and the step can be undone.
 
 ## Dimensions
 
@@ -363,6 +366,16 @@ Grips are not shown for hatches and fills, for objects on hidden or locked layer
 ## Match Properties
 
 Type `ma` (or press Match in the Selected objects row of the Layers panel), click the object to copy from, then click the objects to change. It copies the layer, colour, line weight and linetype, works on blocks too, and keeps going until `Esc`. Each change can be undone.
+
+## Right-click menu
+
+In Select mode, right-click the canvas. On an object (it gets selected if it wasn't) the menu has Move, Copy, Rotate, Scale, Mirror, Properties, Match properties, Explode (for polylines, splines and blocks), Make block, Cut, Copy to clipboard and Delete. On empty space it has Paste, Select all, Undo, Redo, Zoom to fit and Properties. The items run the same commands as the command bar. While another tool is active, right-click does nothing, and it is off in a layout.
+
+## Properties
+
+Select one object and open the Properties panel (the button under Layers in the right dock, `Ctrl` + `1`, or `pr`). It lists the object's own values and you edit them by typing a number and pressing `Enter` (or `Tab`): the start and end points, length and angle of a line, the centre and radius or diameter of a circle, the angles of an arc, the position, height, rotation and content of a text (write `\n` for a new line), the position, scale, rotation and mirror of a block, whether a polyline is closed, and the offset of a dimension. Length, area and similar values are shown read-only. The panel follows the object while you drag it or its grips. Layer, colour, line weight and linetype are in the Selected objects row of the Layers panel. With several objects selected the panel only shows how many. Each edit is one Undo step, and objects on a locked layer can't be edited.
+
+The Properties and Layers panels share the same spot, so opening one closes the other.
 
 ## Blocks
 
@@ -428,7 +441,8 @@ Open the panel with the layers button in the right dock (or type `la`).
 - Blocks are limited to one file: there is no built-in symbol library (use files with Insert file as block). Inserts with different X/Y scale and MINSERT arrays are exploded when a file is opened.
 - Dimensions from a file are plain lines and text, not editable dimensions.
 - The dimension style is one for the whole drawing; a single dimension can't have its own.
-- A spline drawn in Drafting is kept as a polyline of many short segments, not as a true spline, so its fit points can't be edited afterwards (draw it again, or use the grips on the polyline).
+- An open spline is a real spline: it keeps its fit points (drag them with the grips, up to 200 per spline), moves, rotates, scales and mirrors as one object, and is saved as a DXF SPLINE. Offset, Trim, Extend, Break and Join don't work on it: use `xp` to turn it into a polyline first. A closed spline (`spl c`) is still a polyline of many short segments, and a spline with more than 200 fit points is kept as a polyline.
+- A SPLINE from a file stays editable only when it is an open cubic spline with fit points whose curve matches the fit points; otherwise it is read as a polyline that follows the curve in the file.
 - Block attributes (ATTRIB) are not shown.
 - DWG files can be opened but not saved; use Save As to write a DXF.
 - Linetypes that contain text or shapes are drawn as plain dashes.

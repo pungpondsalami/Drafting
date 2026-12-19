@@ -307,6 +307,25 @@ impl Engine {
                         color: col,
                     });
                 }
+                ElementData::Spline { fit } => {
+                    let bb = el.bounding_box();
+                    let (mx, my) = ((bb.min_x + bb.max_x) / 2.0, (bb.min_y + bb.max_y) / 2.0);
+                    let pts = crate::nurbs::spline_polyline(fit)
+                        .iter()
+                        .map(|p| {
+                            self.camera.world_to_screen(
+                                mx + (p.x - mx) * draw_scale,
+                                my + (p.y - my) * draw_scale,
+                            )
+                        })
+                        .collect();
+                    commands.push(RenderCommand::Polyline {
+                        points: pts,
+                        closed: false,
+                        is_selected: el.is_selected,
+                        color: col,
+                    });
+                }
                 ElementData::Text { pos, height, rotation, text, halign, valign, width } => {
                     let em_px = height * text::EM_PER_HEIGHT * self.camera.scale * draw_scale;
                     if em_px < 3.0 {

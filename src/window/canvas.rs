@@ -209,6 +209,7 @@ impl DraftingWindow {
                 }
                 obj.sync_tool_buttons();
                 obj.sync_selection_ui();
+                obj.sync_props_ui();
                 let pages = obj.imp().pages.borrow();
                 if let Some(d_ref) = pages.get(&page) {
                     let mut d = d_ref.borrow_mut();
@@ -1531,6 +1532,20 @@ impl DraftingWindow {
             }
         ));
         canvas.add_controller(click);
+
+        // คลิกขวา = เมนูบริบท (ทำงานเฉพาะโหมด Select)
+        let ctx = gtk::GestureClick::builder().button(3).build();
+        ctx.connect_pressed(glib::clone!(
+            #[weak(rename_to = obj)]
+            self,
+            #[weak]
+            canvas,
+            move |_, _, x, y| {
+                canvas.grab_focus();
+                obj.show_context_menu(&canvas, x, y);
+            }
+        ));
+        canvas.add_controller(ctx);
 
         // --- 4b. ดับเบิลคลิก: แก้ Text / Hatch ---
         let dbl = gtk::GestureClick::builder().button(1).build();

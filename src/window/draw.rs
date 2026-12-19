@@ -437,9 +437,14 @@ impl DraftingWindow {
                 cr.set_line_width(2.0);
                 let mut fit: Vec<Point> = pending.clone();
                 fit.push(Point { x: sn_x, y: sn_y });
-                if let Some(ElementData::Polyline { points, .. }) =
-                    spline_through(&fit, imp.spline_closed.get() && fit.len() >= 3)
-                {
+                let closed_prev = imp.spline_closed.get() && fit.len() >= 3;
+                let curve = if closed_prev {
+                    spline_through(&fit, true)
+                } else {
+                    // เส้นเปิด = Spline จริง: ตัวอย่างเดียวกับที่จะวาดเมื่อกด Enter
+                    Some(ElementData::Polyline { points: drafting_core::nurbs::spline_polyline(&fit), closed: false })
+                };
+                if let Some(ElementData::Polyline { points, .. }) = curve {
                     for (i, p) in points.iter().enumerate() {
                         let (px, py) = cam.world_to_screen(p.x, p.y);
                         if i == 0 {
@@ -1514,6 +1519,17 @@ pub(super) fn trace_element(cr: &gtk::cairo::Context, cam: &crate::engine::Camer
                 }
                 if *closed {
                     cr.close_path();
+                }
+            }
+        }
+
+        ElementData::Spline { fit } => {
+            for (i, p) in drafting_core::nurbs::spline_polyline(fit).iter().enumerate() {
+                let (x, y) = cam.world_to_screen(p.x, p.y);
+                if i == 0 {
+                    cr.move_to(x, y);
+                } else {
+                    cr.line_to(x, y);
                 }
             }
         }

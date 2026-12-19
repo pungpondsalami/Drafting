@@ -198,6 +198,7 @@ pub(super) fn offset_data(data: &ElementData, side: Point, dist: f64) -> Result<
         ElementData::Hatch { .. } => Err("Hatches can't be offset"),
         ElementData::Text { .. } => Err("Text can't be offset"),
         ElementData::Point { .. } => Err("Points can't be offset"),
+        ElementData::Spline { .. } => Err("Explode the spline first (XP) to offset it"),
         ElementData::Insert { .. } => Err("Blocks can't be offset (explode first)"),
     }
 }
@@ -324,6 +325,7 @@ pub(super) fn trim_data(
         ElementData::Hatch { .. } => Err("Hatches can't be trimmed"),
         ElementData::Text { .. } => Err("Text can't be trimmed"),
         ElementData::Point { .. } => Err("Points can't be trimmed"),
+        ElementData::Spline { .. } => Err("Explode the spline first (XP) to trim it"),
         ElementData::Insert { .. } => Err("Blocks can't be trimmed (explode first)"),
     }
 }
@@ -409,6 +411,7 @@ pub(super) fn extend_data(
         ElementData::Hatch { .. } => Err("Hatches can't be extended"),
         ElementData::Text { .. } => Err("Text can't be extended"),
         ElementData::Point { .. } => Err("Points can't be extended"),
+        ElementData::Spline { .. } => Err("Explode the spline first (XP) to extend it"),
         ElementData::Insert { .. } => Err("Blocks can't be extended (explode first)"),
     }
 }

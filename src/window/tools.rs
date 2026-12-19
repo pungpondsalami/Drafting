@@ -263,6 +263,13 @@ impl DraftingWindow {
         }
         imp.synced_mode.set(Some(mode));
         imp.revealer_hatch.set_reveal_child(mode == DrawingMode::Hatch);
+        if mode == DrawingMode::Hatch {
+            // แผงขวาอยู่ตำแหน่งเดียวกัน: เข้า Hatch แล้ว Layers/Properties ปิด
+            imp.btn_layers.set_active(false);
+            if let Some(b) = imp.props_btn.borrow().as_ref() {
+                b.set_active(false);
+            }
+        }
 
         let offset_page_shown =
             imp.right_dock.visible_child_name().as_deref() == Some("offset_settings");
@@ -441,7 +448,15 @@ impl DraftingWindow {
     pub(super) fn finish_spline(&self) {
         let imp = self.imp();
         let fit: Vec<Point> = imp.pending_points.borrow_mut().drain(..).collect();
-        let data = spline_through(&fit, imp.spline_closed.get());
+        let data = {
+            // เส้นเปิดเป็น Spline จริง (จุด fit แก้ได้ ส่งออก DXF SPLINE); เส้นปิดยังเป็นโพลีไลน์
+            let pts = drafting_core::nurbs::dedup(&fit);
+            if !imp.spline_closed.get() && pts.len() >= 2 && pts.len() <= drafting_core::nurbs::MAX_FIT {
+                Some(ElementData::Spline { fit: pts })
+            } else {
+                spline_through(&fit, imp.spline_closed.get())
+            }
+        };
         if let Some(page) = imp.tab_view.selected_page() {
             match data {
                 Some(data) => {

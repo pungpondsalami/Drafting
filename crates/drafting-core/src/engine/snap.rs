@@ -143,6 +143,11 @@ impl Engine {
                         consider(*p, SnapKind::Endpoint);
                     }
                 }
+                ElementData::Spline { fit } => {
+                    for p in fit {
+                        consider(*p, SnapKind::Endpoint);
+                    }
+                }
                 ElementData::Polyline { points, closed } => {
                     for p in points {
                         consider(*p, SnapKind::Endpoint);

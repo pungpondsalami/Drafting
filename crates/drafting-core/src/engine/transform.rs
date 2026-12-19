@@ -389,6 +389,18 @@ impl Engine {
                                 color: (1.0, 1.0, 1.0),
                             });
                         }
+                        ElementData::Spline { fit } => {
+                            let pts = crate::nurbs::spline_polyline(fit)
+                                .iter()
+                                .map(|p| self.camera.world_to_screen(p.x + offset_x, p.y + offset_y))
+                                .collect();
+                            previews.push(RenderCommand::Polyline {
+                                points: pts,
+                                closed: false,
+                                is_selected: true,
+                                color: (1.0, 1.0, 1.0),
+                            });
+                        }
                         ElementData::Fill { loops, filled } => {
                             let loops = loops
                                 .iter()

@@ -90,6 +90,11 @@ impl Engine {
                     }
                     s
                 }
+                ElementData::Spline { fit } => format!(
+                    "SPLINE  {} fit points  length {}",
+                    fit.len(),
+                    f(loop_len(&crate::nurbs::spline_polyline(fit), false))
+                ),
                 ElementData::Insert { def, pos, scale, rotation, flip } => format!(
                     "BLOCK  \"{}\"  at ({}, {})  scale {}  rotation {}°{}",
                     def.name,

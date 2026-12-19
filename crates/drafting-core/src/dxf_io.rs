@@ -66,6 +66,44 @@ pub fn spline_points(
     if out.len() >= 2 { Some(out) } else { None }
 }
 
+/// SPLINE จากไฟล์ → Spline ที่แก้จุด fit ได้ ถ้าเส้นโค้งที่เราคำนวณจากจุด fit ตรงกับเส้นในไฟล์
+/// (ไม่ปิด, กำลัง 3, จุด fit 2..=MAX_FIT); ไม่งั้นเก็บเป็น polyline ตามเส้นในไฟล์
+fn spline_element(s: &acadrust::entities::Spline, file_curve: Vec<Point>) -> ElementData {
+    let polyline = |points: Vec<Point>| ElementData::Polyline { points, closed: false };
+    let fit: Vec<Point> = s.fit_points.iter().map(|v| Point { x: v.x, y: v.y }).collect();
+    let fit = crate::nurbs::dedup(&fit);
+    if s.flags.closed || s.flags.periodic || s.flags.rational || fit.len() < 2 || fit.len() > crate::nurbs::MAX_FIT {
+        return polyline(file_curve);
+    }
+    let Some(ours) = crate::nurbs::interpolate(&fit) else { return polyline(file_curve) };
+    if s.control_points.is_empty() {
+        return ElementData::Spline { fit }; // ไฟล์มีแต่จุด fit: เส้นโค้งของเราคือการอ่านที่ดีที่สุด
+    }
+    if s.degree != 3 {
+        return polyline(file_curve);
+    }
+    let ours = ours.sample();
+    let (mut lo, mut hi) = ((f64::MAX, f64::MAX), (f64::MIN, f64::MIN));
+    for p in &file_curve {
+        lo = (lo.0.min(p.x), lo.1.min(p.y));
+        hi = (hi.0.max(p.x), hi.1.max(p.y));
+    }
+    let tol = ((hi.0 - lo.0).hypot(hi.1 - lo.1) * 1e-3).max(1e-9);
+    let near = |p: &Point| {
+        ours.windows(2).any(|w| {
+            let (dx, dy) = (w[1].x - w[0].x, w[1].y - w[0].y);
+            let l2 = dx * dx + dy * dy;
+            let t = if l2 < 1e-24 { 0.0 } else { (((p.x - w[0].x) * dx + (p.y - w[0].y) * dy) / l2).clamp(0.0, 1.0) };
+            (p.x - (w[0].x + t * dx)).hypot(p.y - (w[0].y + t * dy)) <= tol
+        })
+    };
+    if file_curve.iter().all(near) {
+        ElementData::Spline { fit }
+    } else {
+        polyline(file_curve)
+    }
+}
+
 /// เส้นผ่านจุด fit (ใช้เมื่อ spline ไม่มี control points)
 pub fn polyline_through(pts: &[(f64, f64)]) -> Vec<Point> {
     pts.iter().map(|(x, y)| Point { x: *x, y: *y }).collect()
@@ -489,7 +527,7 @@ fn convert_entities(doc: &acadrust::CadDocument, ents: &[acadrust::EntityType], 
                         (src.len() >= 2).then(|| polyline_through(&src))
                     });
                 match pts {
-                    Some(points) => out.push(ElementData::Polyline { points, closed: false }),
+                    Some(points) => out.push(spline_element(s, points)),
                     None => st.skipped += 1,
                 }
             }
@@ -749,6 +787,23 @@ fn write_element(
             // dimension ทุกชนิดถูกแตกเป็นวัตถุธรรมดาก่อนถึงตรงนี้ (ดู write_element ด้านบน)
             ElementData::Dimension { .. } | ElementData::Dim2 { .. } => {}
             ElementData::Point { pos } => push(EntityType::Point(acadrust::entities::Point::from_coords(pos.x, pos.y, 0.0)))?,
+            ElementData::Spline { fit } => match crate::nurbs::interpolate(fit) {
+                Some(b) => {
+                    let mut s = acadrust::entities::Spline::new();
+                    s.degree = 3;
+                    s.flags.planar = true;
+                    s.knots = b.knots.clone();
+                    s.control_points = b.ctrl.iter().map(|c| Vector3::new(c.x, c.y, 0.0)).collect();
+                    s.fit_points = crate::nurbs::dedup(fit).iter().map(|c| Vector3::new(c.x, c.y, 0.0)).collect();
+                    push(EntityType::Spline(s))?
+                }
+                None => {
+                    let points = crate::nurbs::dedup(fit);
+                    let mut p = LwPolyline::new();
+                    p.vertices = points.iter().map(|q| LwVertex::from_coords(q.x, q.y)).collect();
+                    push(EntityType::LwPolyline(p))?
+                }
+            },
             ElementData::Polyline { points, closed } => {
                 let mut p = LwPolyline::new();
                 p.vertices = points.iter().map(|q| LwVertex::from_coords(q.x, q.y)).collect();

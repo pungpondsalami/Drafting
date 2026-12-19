@@ -82,6 +82,8 @@ pub enum ElementData {
     Insert { def: std::sync::Arc<BlockDef>, pos: Point, scale: f64, rotation: f64, flip: bool },
     /// จุด (POINT): วาดเป็นกากบาทขนาดคงที่บนจอ
     Point { pos: Point },
+    /// Spline ผ่านจุด fit (B-spline กำลัง 3 ดู `nurbs`); เส้นโค้งคำนวณจากจุด fit ทุกครั้ง
+    Spline { fit: Vec<Point> },
 }
 
 /// นิยามบล็อก: items อยู่ในพิกัดบล็อก (จุดฐาน base จะถูกวางที่ pos ตอน Insert)
@@ -235,6 +237,12 @@ impl ElementData {
                 center.x += dx;
                 center.y += dy;
             }
+            ElementData::Spline { fit } => {
+                for p in fit {
+                    p.x += dx;
+                    p.y += dy;
+                }
+            }
             ElementData::Polyline { points, .. } => {
                 for p in points {
                     p.x += dx;
@@ -287,6 +295,7 @@ impl ElementData {
                 sp(center);
                 *radius *= k;
             }
+            ElementData::Spline { fit } => fit.iter_mut().for_each(|p| sp(p)),
             ElementData::Polyline { points, .. } => points.iter_mut().for_each(|p| sp(p)),
             ElementData::Text { pos, height, width, .. } => {
                 sp(pos);
@@ -308,6 +317,7 @@ impl ElementData {
             ElementData::Line { start, .. } | ElementData::Dimension { start, .. } => *start,
             ElementData::Dim2 { p, .. } => p[0],
             ElementData::Circle { center, .. } | ElementData::Arc { center, .. } => *center,
+            ElementData::Spline { fit } => fit.first().copied().unwrap_or(Point { x: 0.0, y: 0.0 }),
             ElementData::Polyline { points, .. } => {
                 points.first().copied().unwrap_or(Point { x: 0.0, y: 0.0 })
             }
@@ -363,6 +373,15 @@ impl ElementData {
                     moved = true;
                     center.x += dx;
                     center.y += dy;
+                }
+            }
+            ElementData::Spline { fit } => {
+                for p in fit.iter_mut() {
+                    if inside(p) {
+                        moved = true;
+                        p.x += dx;
+                        p.y += dy;
+                    }
                 }
             }
             ElementData::Polyline { points, .. } => {
@@ -442,6 +461,7 @@ impl ElementData {
                     end_angle: a0 + span,
                 }
             }
+            ElementData::Spline { fit } => ElementData::Spline { fit: fit.iter().map(r).collect() },
             ElementData::Polyline { points, closed } => ElementData::Polyline {
                 points: points.iter().map(r).collect(),
                 closed: *closed,
@@ -505,6 +525,7 @@ impl ElementData {
                 let s = (2.0 * phi - end_angle).rem_euclid(TAU);
                 ElementData::Arc { center: r(center), radius: *radius, start_angle: s, end_angle: s + span }
             }
+            ElementData::Spline { fit } => ElementData::Spline { fit: fit.iter().map(r).collect() },
             ElementData::Polyline { points, closed } => ElementData::Polyline {
                 points: points.iter().map(r).collect(),
                 closed: *closed,
@@ -673,6 +694,16 @@ impl DrawingElement {
             ElementData::Arc { center, radius, start_angle, end_angle } => {
                 arc_bounds(*center, *radius, *start_angle, *end_angle)
             }
+            ElementData::Spline { fit } => {
+                let mut b = BoundingBox { min_x: f64::MAX, min_y: f64::MAX, max_x: f64::MIN, max_y: f64::MIN };
+                for p in crate::nurbs::spline_polyline(fit) {
+                    b.min_x = b.min_x.min(p.x);
+                    b.min_y = b.min_y.min(p.y);
+                    b.max_x = b.max_x.max(p.x);
+                    b.max_y = b.max_y.max(p.y);
+                }
+                b
+            }
             ElementData::Polyline { points, .. } => {
                 let mut b = BoundingBox {
                     min_x: f64::MAX,
@@ -744,6 +775,13 @@ impl ElementData {
                     let e = arc_point(*center, *radius, *end_angle);
                     (p.x - s.x).hypot(p.y - s.y).min((p.x - e.x).hypot(p.y - e.y))
                 }
+            }
+            ElementData::Spline { fit } => {
+                let pts = crate::nurbs::spline_polyline(fit);
+                if pts.len() == 1 {
+                    return (p.x - pts[0].x).hypot(p.y - pts[0].y);
+                }
+                pts.windows(2).map(|w| dist_point_seg(p, w[0], w[1])).fold(f64::MAX, f64::min)
             }
             ElementData::Polyline { points, closed } => {
                 let n = points.len();
@@ -819,6 +857,13 @@ impl ElementData {
                         arc_point(*center, *radius, a)
                     })
                     .collect();
+                pts.windows(2).any(|w| seg_hits_rect(w[0], w[1], r))
+            }
+            ElementData::Spline { fit } => {
+                let pts = crate::nurbs::spline_polyline(fit);
+                if pts.len() == 1 {
+                    return seg_hits_rect(pts[0], pts[0], r);
+                }
                 pts.windows(2).any(|w| seg_hits_rect(w[0], w[1], r))
             }
             ElementData::Polyline { points, closed } => {

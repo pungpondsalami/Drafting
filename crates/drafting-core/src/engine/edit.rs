@@ -271,7 +271,7 @@ impl Engine {
         let ids: std::collections::HashSet<u64> = self
             .history
             .iter()
-            .filter(|e| e.is_selected && matches!(e.data, ElementData::Polyline { .. } | ElementData::Insert { .. }))
+            .filter(|e| e.is_selected && matches!(e.data, ElementData::Polyline { .. } | ElementData::Spline { .. } | ElementData::Insert { .. }))
             .map(|e| e.id)
             .collect();
         if ids.is_empty() {
@@ -280,6 +280,13 @@ impl Engine {
         self.checkpoint();
         let mut news = Vec::new();
         for el in self.history.iter().filter(|e| ids.contains(&e.id)) {
+            if let ElementData::Spline { fit } = &el.data {
+                // Spline → โพลีไลน์ (ยังต่อเนื่อง) ให้ offset/trim ได้ต่อ
+                let points = crate::nurbs::spline_polyline(fit);
+                if points.len() >= 2 {
+                    news.push((el.layer, el.color, el.style.clone(), ElementData::Polyline { points, closed: false }));
+                }
+            }
             if let ElementData::Polyline { points, closed } = &el.data {
                 let n = points.len();
                 let segs = if *closed { n } else { n.saturating_sub(1) };

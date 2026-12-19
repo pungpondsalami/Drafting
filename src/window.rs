@@ -40,6 +40,7 @@ mod anim;
 mod array;
 mod blocks_ui;
 mod canvas;
+mod context_menu;
 mod dialogs;
 mod dimstyle;
 mod dock;
@@ -51,6 +52,7 @@ mod layers;
 mod matchprop;
 mod layout_ui;
 mod printing;
+mod props_ui;
 mod tools;
 mod zoom;
 
