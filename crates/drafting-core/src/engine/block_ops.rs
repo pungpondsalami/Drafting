@@ -126,6 +126,66 @@ impl Engine {
         Ok(id)
     }
 
+    /// นิยามบล็อกที่มีอยู่ใหม่จากวัตถุที่เลือก (ชื่อเดิม): ทุก Insert ในแบบ (รวมบล็อกที่ซ้อนมันอยู่) เปลี่ยนตาม
+    /// วัตถุที่เลือกถูกแทนที่ด้วย Insert หนึ่งชิ้นที่จุดฐาน (เลือกไว้) เหมือน make_block
+    /// Err โดยไม่แก้แบบ: ไม่มีบล็อกชื่อนี้ / ไม่ได้เลือกอะไร / วัตถุที่เลือกมีบล็อกนี้อยู่ข้างใน (จะอ้างวนกัน)
+    pub fn redefine_block(&mut self, name: &str, base: Point) -> Result<u64, String> {
+        let name = Self::check_block_name(name)?;
+        if !(base.x.is_finite() && base.y.is_finite()) {
+            return Err("Invalid base point".to_string());
+        }
+        let old = self.block_def(&name).ok_or_else(|| format!("No block named \"{name}\""))?;
+        let items: Vec<ClipItem> = self
+            .history
+            .iter()
+            .filter(|e| e.is_selected)
+            .map(|e| ClipItem {
+                layer: self.layers.get(e.layer).cloned().unwrap_or_else(|| Layer::new("0", (255, 255, 255))),
+                color: e.color,
+                style: e.style.clone(),
+                data: e.data.clone(),
+            })
+            .collect();
+        if items.is_empty() {
+            return Err("Select objects first, then BLOCK (B)".to_string());
+        }
+        let cyclic = items.iter().any(|it| match &it.data {
+            ElementData::Insert { def, .. } => def.name.eq_ignore_ascii_case(&name) || def.references(&name),
+            _ => false,
+        });
+        if cyclic {
+            return Err("A block can't contain itself".to_string());
+        }
+        let new = Arc::new(BlockDef::new(&old.name, base, items));
+        self.checkpoint();
+        self.history.retain(|e| !e.is_selected);
+        for e in &mut self.history {
+            if let Some(d) = e.data.with_block_replaced(&name, &new) {
+                e.data = d;
+            }
+        }
+        self.blocks = self
+            .blocks
+            .iter()
+            .filter(|b| !b.name.eq_ignore_ascii_case(&name))
+            .map(|b| b.with_block_replaced(&name, &new).unwrap_or_else(|| b.clone()))
+            .collect();
+        self.blocks.push(new.clone());
+        let id = self.get_next_id();
+        self.history.push(DrawingElement {
+            id,
+            is_selected: true,
+            layer: 0,
+            color: None,
+            style: Default::default(),
+            data: ElementData::Insert { def: new, pos: base, scale: 1.0, rotation: 0.0, flip: false },
+        });
+        self.hovered_id = None;
+        self.sel_rev += 1;
+        self.rebuild_index();
+        Ok(id)
+    }
+
     /// วางบล็อกชื่อ name ที่ pos (scale > 0, rotation เรเดียน) บน layer ปัจจุบัน แล้วเลือกชิ้นที่วาง
     pub fn insert_block(&mut self, name: &str, pos: Point, scale: f64, rotation: f64) -> Result<u64, String> {
         let def = self.block_def(name.trim()).ok_or_else(|| format!("No block named \"{}\"", name.trim()))?;

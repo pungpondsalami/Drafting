@@ -626,7 +626,19 @@ impl DraftingWindow {
                             // แปลงพิกัดเมาส์ (x, y) จากหน้าจอเป็นพิกัดโลก (world) ก่อนใช้
                             let (world_x, world_y) = d.camera.screen_to_world(x, y);
 
-                            if obj.array_is_polar() {
+                            if obj.array_is_path() {
+                                // Path: คลิกเลือกเส้น / โพลีไลน์ / ส่วนโค้ง / วงกลมเป็นเส้นทาง แล้วดูตัวอย่าง ยืนยันด้วย Apply
+                                match d.pick_path_at(wx, wy) {
+                                    Some(id) => {
+                                        imp.array_path.set(Some(id));
+                                        obj.array_path_set();
+                                    }
+                                    None => {
+                                        *imp.offset_msg.borrow_mut() =
+                                            "Click a line, arc, circle or polyline".into();
+                                    }
+                                }
+                            } else if obj.array_is_polar() {
                                 // Polar: คลิก = กำหนด/ย้ายจุดศูนย์กลาง (snap ตามปกติ) แล้วดูตัวอย่าง ยืนยันด้วย Apply
                                 let (sx, sy, _) = d.get_input_snap(wx, wy, imp.snap_enabled.get(), &imp.snap_settings.get());
                                 imp.array_center.set(Some((sx, sy)));
@@ -1284,9 +1296,17 @@ impl DraftingWindow {
                                 &imp.snap_settings.get(),
                             );
                             let name = imp.block_name.borrow().clone();
-                            *imp.offset_msg.borrow_mut() = match d.make_block(&name, Point { x: sx, y: sy }) {
-                                Ok(_) => format!("Block \"{}\" created", name),
-                                Err(e) => e,
+                            let base = Point { x: sx, y: sy };
+                            *imp.offset_msg.borrow_mut() = if imp.block_redefine.replace(false) {
+                                match d.redefine_block(&name, base) {
+                                    Ok(_) => format!("Block \"{}\" redefined", name),
+                                    Err(e) => e,
+                                }
+                            } else {
+                                match d.make_block(&name, base) {
+                                    Ok(_) => format!("Block \"{}\" created", name),
+                                    Err(e) => e,
+                                }
                             };
                             imp.current_mode.set(DrawingMode::Select);
                         }

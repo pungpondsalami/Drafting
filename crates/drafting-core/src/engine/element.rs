@@ -50,6 +50,7 @@ pub struct Snapshot {
     pub(super) layers: Vec<Layer>,
     pub(super) current_layer: usize,
     pub(super) dim_style: DimStyle,
+    pub(super) blocks: Vec<std::sync::Arc<BlockDef>>,
 }
 
 #[derive(Debug, Clone)]
@@ -124,6 +125,25 @@ impl BlockDef {
     }
 
     /// นิยามนี้ (หรือบล็อกที่ซ้อนอยู่ข้างใน) อ้างถึงบล็อกชื่อ name หรือไม่ (กันอ้างวน)
+    /// สำเนานิยามที่ Insert ของบล็อก `name` (ทุกชั้นที่ซ้อนอยู่) ชี้ไปยัง `new` แทน; None = ไม่เกี่ยวกับ `name`
+    pub fn with_block_replaced(&self, name: &str, new: &std::sync::Arc<BlockDef>) -> Option<std::sync::Arc<BlockDef>> {
+        if !self.references(name) {
+            return None;
+        }
+        let items = self
+            .items
+            .iter()
+            .map(|it| {
+                let mut it = it.clone();
+                if let Some(d) = it.data.with_block_replaced(name, new) {
+                    it.data = d;
+                }
+                it
+            })
+            .collect();
+        Some(std::sync::Arc::new(BlockDef { name: self.name.clone(), base: self.base, items }))
+    }
+
     pub fn references(&self, name: &str) -> bool {
         self.items.iter().any(|it| match &it.data {
             ElementData::Insert { def, .. } => def.name.eq_ignore_ascii_case(name) || def.references(name),
@@ -133,6 +153,17 @@ impl BlockDef {
 }
 
 impl ElementData {
+    /// ถ้าเป็น Insert ของบล็อก `name` (หรือบล็อกที่ซ้อนมันอยู่) คืนสำเนาที่ชี้นิยามใหม่ `new`; อย่างอื่น None
+    pub fn with_block_replaced(&self, name: &str, new: &std::sync::Arc<BlockDef>) -> Option<ElementData> {
+        let ElementData::Insert { def, pos, scale, rotation, flip } = self else { return None };
+        let def = if def.name.eq_ignore_ascii_case(name) {
+            new.clone()
+        } else {
+            def.with_block_replaced(name, new)?
+        };
+        Some(ElementData::Insert { def, pos: *pos, scale: *scale, rotation: *rotation, flip: *flip })
+    }
+
     /// วัตถุธรรมดา (ไม่ใช่ Insert) ในพิกัดโลก: Insert ถูกแตกซ้ำจนสุด; วัตถุอื่นคืนตัวมันเอง
     pub fn leaves(&self) -> Vec<ElementData> {
         let mut out = Vec::new();

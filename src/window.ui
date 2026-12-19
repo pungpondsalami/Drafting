@@ -784,7 +784,7 @@
                             <child>
                               <object class="GtkMenuButton" id="btn_blocks">
                                 <property name="icon-name">group-symbolic</property>
-                                <property name="tooltip-text">Blocks: Make (B), Insert (I)</property>
+                                <property name="tooltip-text">Blocks: Make (B), Insert (I), Save as file (WB), Insert file (IF)</property>
                                 <property name="direction">left</property>
                                 <property name="popover">
                                   <object class="GtkPopover">
@@ -800,6 +800,21 @@
                                         <child>
                                           <object class="GtkButton" id="btn_b_insert">
                                             <property name="label">Insert block (I)</property>
+                                            <property name="has-frame">false</property>
+                                          </object>
+                                        </child>
+                                        <child>
+                                          <object class="GtkSeparator"/>
+                                        </child>
+                                        <child>
+                                          <object class="GtkButton" id="btn_b_wblock">
+                                            <property name="label">Save block as file… (WB)</property>
+                                            <property name="has-frame">false</property>
+                                          </object>
+                                        </child>
+                                        <child>
+                                          <object class="GtkButton" id="btn_b_file">
+                                            <property name="label">Insert file as block… (IF)</property>
                                             <property name="has-frame">false</property>
                                           </object>
                                         </child>
@@ -936,6 +951,12 @@
                                 <child>
                                   <object class="GtkToggleButton" id="btn_array_polar">
                                     <property name="label">Polar</property>
+                                    <property name="group">btn_array_rect</property>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkToggleButton" id="btn_array_path">
+                                    <property name="label">Path</property>
                                     <property name="group">btn_array_rect</property>
                                   </object>
                                 </child>
@@ -1118,6 +1139,102 @@
                                 <child>
                                   <object class="GtkLabel" id="lbl_polar_hint">
                                     <property name="label">Click the drawing to set the center</property>
+                                    <property name="wrap">true</property>
+                                    <property name="max-width-chars">22</property>
+                                    <style><class name="dim-label"/></style>
+                                  </object>
+                                </child>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkBox" id="array_path_box">
+                                <property name="orientation">vertical</property>
+                                <property name="spacing">10</property>
+                                <property name="visible">false</property>
+                                <child>
+                                  <object class="GtkSeparator"/>
+                                </child>
+                                <child>
+                                  <object class="GtkGrid">
+                                    <property name="column-spacing">10</property>
+                                    <property name="row-spacing">6</property>
+                                    <child>
+                                      <object class="GtkLabel">
+                                        <property name="label">Items :</property>
+                                        <property name="halign">start</property>
+                                        <layout><property name="column">0</property><property name="row">0</property></layout>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkSpinButton" id="spin_path_count">
+                                        <property name="width-request">130</property>
+                                        <property name="adjustment">
+                                          <object class="GtkAdjustment">
+                                            <property name="lower">2</property>
+                                            <property name="upper">1000</property>
+                                            <property name="value">6</property>
+                                            <property name="step-increment">1</property>
+                                          </object>
+                                        </property>
+                                        <layout><property name="column">1</property><property name="row">0</property></layout>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkLabel">
+                                        <property name="label">Divide evenly :</property>
+                                        <property name="halign">start</property>
+                                        <layout><property name="column">0</property><property name="row">1</property></layout>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkSwitch" id="sw_path_divide">
+                                        <property name="active">true</property>
+                                        <property name="halign">start</property>
+                                        <layout><property name="column">1</property><property name="row">1</property></layout>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkLabel">
+                                        <property name="label">Distance :</property>
+                                        <property name="halign">start</property>
+                                        <layout><property name="column">0</property><property name="row">2</property></layout>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkSpinButton" id="spin_path_dist">
+                                        <property name="width-request">130</property>
+                                        <property name="digits">3</property>
+                                        <property name="sensitive">false</property>
+                                        <property name="adjustment">
+                                          <object class="GtkAdjustment">
+                                            <property name="lower">0.001</property>
+                                            <property name="upper">1000000</property>
+                                            <property name="value">10</property>
+                                            <property name="step-increment">1</property>
+                                          </object>
+                                        </property>
+                                        <layout><property name="column">1</property><property name="row">2</property></layout>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkLabel">
+                                        <property name="label">Align to path :</property>
+                                        <property name="halign">start</property>
+                                        <layout><property name="column">0</property><property name="row">3</property></layout>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkSwitch" id="sw_path_align">
+                                        <property name="active">true</property>
+                                        <property name="halign">start</property>
+                                        <layout><property name="column">1</property><property name="row">3</property></layout>
+                                      </object>
+                                    </child>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkLabel" id="lbl_path_hint">
+                                    <property name="label">Click a line, arc, circle or polyline as the path</property>
                                     <property name="wrap">true</property>
                                     <property name="max-width-chars">22</property>
                                     <style><class name="dim-label"/></style>

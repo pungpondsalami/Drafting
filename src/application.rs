@@ -151,6 +151,14 @@ mod imp {
                     background-color: alpha(@accent_bg_color, 0.7);
                 }
 
+                /* ปุ่มลูกศรเปิดตั้งค่า snap: เตี้ยกว่าปุ่มปกติ */
+                button.drafting-expander {
+                    min-height: 22px;
+                    padding-top: 0;
+                    padding-bottom: 0;
+                    -gtk-icon-size: 16px;
+                }
+
                 .drafting-floating button.layer-locked,
                 .drafting-floating button.layer-locked:checked {
                     color: #f5a623;
@@ -223,3 +231,4 @@ impl DraftingApplication {
         }
     }
 }
+

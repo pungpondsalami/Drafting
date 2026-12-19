@@ -11,6 +11,7 @@ use crate::text::{self, HAlign, VAlign};
 use crate::hatch::{self, HatchSpec};
 
 mod annotate;
+mod block_file;
 mod block_ops;
 mod camera;
 mod dim2;
@@ -23,6 +24,7 @@ mod layers;
 mod match_prop;
 mod sel_props;
 mod modify;
+mod path_array;
 mod query;
 mod render;
 mod selection;
@@ -150,6 +152,7 @@ impl Engine {
             layers: self.layers.clone(),
             current_layer: self.current_layer,
             dim_style: self.dim_style,
+            blocks: self.blocks.clone(),
         }
     }
 
@@ -158,6 +161,7 @@ impl Engine {
         self.layers = s.layers;
         self.current_layer = s.current_layer;
         self.dim_style = s.dim_style;
+        self.blocks = s.blocks;
         self.sel_rev += 1;
         self.last_sel_box = None;
         self.hovered_id = None;

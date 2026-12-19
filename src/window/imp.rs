@@ -57,6 +57,20 @@ pub struct DraftingWindow {
     #[template_child]
     pub lbl_polar_hint: TemplateChild<gtk::Label>,
     #[template_child]
+    pub btn_array_path: TemplateChild<gtk::ToggleButton>,
+    #[template_child]
+    pub array_path_box: TemplateChild<gtk::Box>,
+    #[template_child]
+    pub spin_path_count: TemplateChild<gtk::SpinButton>,
+    #[template_child]
+    pub spin_path_dist: TemplateChild<gtk::SpinButton>,
+    #[template_child]
+    pub sw_path_divide: TemplateChild<gtk::Switch>,
+    #[template_child]
+    pub sw_path_align: TemplateChild<gtk::Switch>,
+    #[template_child]
+    pub lbl_path_hint: TemplateChild<gtk::Label>,
+    #[template_child]
     pub btn_cancel_array: TemplateChild<gtk::Button>,
     #[template_child]
     pub revealer_array_ui: TemplateChild<gtk::Revealer>,
@@ -165,6 +179,10 @@ pub struct DraftingWindow {
     #[template_child]
     pub btn_b_insert: TemplateChild<gtk::Button>,
     #[template_child]
+    pub btn_b_wblock: TemplateChild<gtk::Button>,
+    #[template_child]
+    pub btn_b_file: TemplateChild<gtk::Button>,
+    #[template_child]
     pub btn_query: TemplateChild<gtk::MenuButton>,
     #[template_child]
     pub btn_q_dist: TemplateChild<gtk::Button>,
@@ -208,10 +226,14 @@ pub struct DraftingWindow {
     pub is_dialog_open: Cell<bool>,
     pub pages: RefCell<HashMap<adw::TabPage, RefCell<crate::engine::Engine>>>,
     pub array_base_pos: Cell<Option<(f64, f64)>>,
+    /// เส้นทางของ Path Array (id วัตถุ)
+    pub array_path: Cell<Option<u64>>,
     /// จุดศูนย์กลาง Polar Array (พิกัดโลก)
     pub array_center: Cell<Option<(f64, f64)>>,
     /// ชื่อบล็อกที่กำลังสร้าง (Block, รอคลิกจุดฐาน)
     pub block_name: RefCell<String>,
+    /// true = จุดฐานที่กำลังรอคลิกเป็นของการนิยามบล็อกเดิมใหม่ (Redefine)
+    pub block_redefine: Cell<bool>,
     /// Insert: (ชื่อ, สเกล, มุม°) ที่ตั้งจากกล่องโต้ตอบ
     pub insert_params: RefCell<Option<(String, f64, f64)>>,
     /// Match Properties: คุณสมบัติที่จดจากต้นแบบ (None = ยังไม่ได้เลือกต้นแบบ)
@@ -570,7 +592,12 @@ impl ObjectImpl for DraftingWindow {
                     let pages = imp.pages.borrow();
                     if let Some(d_ref) = pages.get(&page) {
                         let mut d = d_ref.borrow_mut();
-                        if imp.btn_array_polar.is_active() {
+                        if imp.btn_array_path.is_active() {
+                            if let Some(id) = imp.array_path.get() {
+                                let (n, dist, divide, align) = obj.array_path_params();
+                                d.apply_array_path(id, n, dist, divide, align);
+                            }
+                        } else if imp.btn_array_polar.is_active() {
                             if let Some((cx, cy)) = imp.array_center.get() {
                                 let (n, total, rot) = obj.array_polar_params();
                                 d.apply_array_polar(crate::engine::Point { x: cx, y: cy }, n, total, rot);
@@ -1059,6 +1086,24 @@ impl ObjectImpl for DraftingWindow {
             }
         ));
 
+        self.btn_b_wblock.connect_clicked(glib::clone!(
+            #[weak]
+            obj,
+            move |_| {
+                obj.imp().btn_blocks.popdown();
+                obj.cmd_wblock();
+            }
+        ));
+
+        self.btn_b_file.connect_clicked(glib::clone!(
+            #[weak]
+            obj,
+            move |_| {
+                obj.imp().btn_blocks.popdown();
+                obj.cmd_insert_file();
+            }
+        ));
+
         self.btn_q_dist.connect_clicked(glib::clone!(
             #[weak]
             obj,
@@ -1344,6 +1389,8 @@ impl ObjectImpl for DraftingWindow {
                         "co" | "cp" => obj.set_tool(DrawingMode::CopyBase),
                         "b" | "block" => obj.cmd_block(),
                         "i" | "insert" => obj.cmd_insert(),
+                        "wb" | "wblock" => obj.cmd_wblock(),
+                        "if" | "insertfile" => obj.cmd_insert_file(),
                         "ma" | "match" | "matchprop" => obj.cmd_match(),
                         "di" | "dist" | "distance" => obj.set_tool(DrawingMode::Distance),
                         "dr" | "dimradius" => obj.set_tool(DrawingMode::DimRadius),

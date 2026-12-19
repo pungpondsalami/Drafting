@@ -332,8 +332,32 @@ impl DraftingWindow {
             }
         }
 
+        // --- Path Array Preview ---
+        let array_path = imp.btn_array_path.is_active();
+        if array_path && imp.current_mode.get() == DrawingMode::Array {
+            if let Some(id) = imp.array_path.get() {
+                let (n, dist, divide, align) = self.array_path_params();
+                // เส้นทางที่เลือก: ไฮไลต์ฟ้า
+                if let Some(el) = d.history.iter().find(|e| e.id == id) {
+                    cr.new_path();
+                    trace_ghost(cr, cam, &el.data);
+                    cr.set_source_rgba(0.2, 0.7, 1.0, 0.9);
+                    cr.set_line_width(2.5);
+                    let _ = cr.stroke();
+                }
+                let ghosts = d.path_array_preview(id, n, dist, divide, align, 3000);
+                cr.new_path();
+                for g in &ghosts {
+                    trace_ghost(cr, cam, g);
+                }
+                cr.set_source_rgba(1.0, 0.5, 0.0, 0.7);
+                cr.set_line_width(1.5);
+                let _ = cr.stroke();
+            }
+        }
+
         // --- Array Preview ---
-        if !array_polar && (imp.current_mode.get() == DrawingMode::Array || imp.is_cancelling_array.get()) {
+        if !array_polar && !array_path && (imp.current_mode.get() == DrawingMode::Array || imp.is_cancelling_array.get()) {
             let _pages = imp.pages.borrow();
             let rows = imp.spin_rows.value() as i32;
             let cols = imp.spin_cols.value() as i32;

@@ -206,6 +206,8 @@ Type commands in the command bar at the bottom:
 | `ma`, `match`, `matchprop` | Match Properties: copy layer, colour and line style from one object to others |
 | `b`, `block` | Make a block from the selected objects |
 | `i`, `insert` | Insert a block |
+| `wb`, `wblock` | Save a block as its own DXF file |
+| `if`, `insertfile` | Insert a DXF or DWG file as a block |
 | `h`, `hatch` | Hatch tool |
 | `tx`, `text` | Text tool |
 | `del`, `delete`, `erase` | Delete the selected objects |
@@ -366,7 +368,13 @@ Type `ma` (or press Match in the Selected objects row of the Layers panel), clic
 
 A block is a group of objects with a name and a base point. Every insert of a block points at the same definition, so it can be inserted many times without copying the objects.
 
-**Make:** select objects, then `b` (or the Blocks button in the right dock > Make block). Type a name and click the base point. The selection is replaced by one block insert at that point. Names can't be empty, repeat an existing block, start with `*` or contain `< > / \ " : ; ? * | = ` ` .
+**Make:** select objects, then `b` (or the Blocks button in the right dock > Make block). Type a name and click the base point. The selection is replaced by one block insert at that point. Names can't be empty, start with `*` or contain `< > / \ " : ; ? * | = ` ` .
+
+**Redefine:** make a block with a name that already exists and Drafting asks whether to redefine it. If you agree, the selected objects become the new definition and every insert of that block changes with it, including blocks that contain it. A block can't contain itself. Undo brings the old definition back.
+
+**Save as file (Wblock):** `wb` (or the Blocks button > Save block as file…). Pick a block and a file name. The file holds only that block's objects, with the base point moved to 0,0, so it opens as a normal drawing in any DXF program.
+
+**Insert file as block:** `if` (or the Blocks button > Insert file as block…). Pick a DXF or DWG file; everything in it becomes a block named after the file (`name_2` if that name is taken), with 0,0 as its base point, and the Insert box opens so you can place it. Only the objects count: layouts and viewports in the file are ignored. This is how you build your own symbol library: keep one file per symbol.
 
 **Insert:** `i` (or the Blocks button > Insert block). Pick the block (a preview is shown), a scale and a rotation, then click to place it; the outline follows the pointer and object snap works. Keep clicking to place more, `Esc` finishes. Inserts go on the current layer.
 
@@ -376,7 +384,13 @@ Blocks are saved in the DXF as BLOCK and INSERT and come back as blocks when the
 
 ## Array
 
-Type `ar` (or press the Array button) with objects selected. The panel switches between **Rectangular** (rows, columns and the spacing in X and Y) and **Polar** (number of items, angle to fill, and whether the items rotate). For Polar, click the centre point. The result is previewed as you change the numbers, and a short animation plays when the array is made.
+Type `ar` (or press the Array button) with objects selected. The panel switches between **Rectangular** (rows, columns and the spacing in X and Y), **Polar** (number of items, angle to fill, and whether the items rotate) and **Path** (see below). For Polar, click the centre point. The result is previewed as you change the numbers, and a short animation plays when the array is made.
+
+**Path:** click a line, arc, circle or polyline to use as the path (it turns blue). The selected objects are treated as sitting at the start of the path, and the copies are placed along it, keeping their offset from that start point.
+- **Items** is the total number including the original.
+- **Divide evenly** spreads the items over the whole path (the last one lands on the end of an open path; on a closed path nothing repeats the start). Turn it off to set the **Distance** between items; copies that would fall beyond the end are dropped.
+- **Align to path** turns each copy to follow the direction of the path, so items follow curves and corners.
+- The path itself is not copied if it is part of the selection.
 
 ## Hatch
 
@@ -411,7 +425,7 @@ Open the panel with the layers button in the right dock (or type `la`).
 - Rotate and Scale have no "reference" option, and the scale factor from a click depends on screen pixels, so type the factor when you need an exact value.
 - In a layout, Undo/Redo is not available and a layout cannot be renamed.
 - MText formatting (bold, italic, colors, mixed sizes) is dropped; only plain text is kept.
-- Blocks are limited to one file: there is no block library, no way to redefine a block, and no Wblock. Inserts with different X/Y scale and MINSERT arrays are exploded when a file is opened.
+- Blocks are limited to one file: there is no built-in symbol library (use files with Insert file as block). Inserts with different X/Y scale and MINSERT arrays are exploded when a file is opened.
 - Dimensions from a file are plain lines and text, not editable dimensions.
 - The dimension style is one for the whole drawing; a single dimension can't have its own.
 - A spline drawn in Drafting is kept as a polyline of many short segments, not as a true spline, so its fit points can't be edited afterwards (draw it again, or use the grips on the polyline).
