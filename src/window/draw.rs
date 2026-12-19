@@ -79,7 +79,7 @@ impl DraftingWindow {
             wy,
             imp.snap_enabled.get(),
             &imp.snap_settings.get(),
-            imp.current_mode.get() == DrawingMode::Move,
+            imp.current_mode.get() == DrawingMode::Move || imp.grip_drag.get().is_some(),
         );
 
         let (sn_x, sn_y) = if snap_kind.is_none() {
@@ -838,6 +838,29 @@ impl DraftingWindow {
                         cr.close_path();
                     }
                 }
+                let _ = cr.stroke();
+            }
+        }
+
+        // --- Grips: จุดจับของวัตถุที่เลือก ---
+        if imp.current_mode.get() == DrawingMode::Select {
+            let hot = imp.grip_drag.get().or(imp.grip_hover.get());
+            cr.set_line_width(1.0);
+            for g in d.grips() {
+                let (gx, gy) = cam.world_to_screen(g.pos.x, g.pos.y);
+                if gx < -8.0 || gy < -8.0 || gx > w + 8.0 || gy > h + 8.0 {
+                    continue;
+                }
+                let is_hot = hot == Some((g.id, g.index));
+                let r = if is_hot { 5.0 } else { 4.0 };
+                cr.rectangle(gx.round() - r, gy.round() - r, 2.0 * r, 2.0 * r);
+                if is_hot {
+                    cr.set_source_rgb(1.0, 0.45, 0.0);
+                } else {
+                    cr.set_source_rgb(0.2, 0.55, 1.0);
+                }
+                let _ = cr.fill_preserve();
+                cr.set_source_rgb(1.0, 1.0, 1.0);
                 let _ = cr.stroke();
             }
         }

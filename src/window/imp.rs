@@ -257,6 +257,10 @@ pub struct DraftingWindow {
     /// จุดจับ (snap แล้ว) ตอนเริ่มย้าย และระยะที่ย้ายไปแล้ว
     pub move_base: Cell<Option<(f64, f64)>>,
     pub move_applied: Cell<(f64, f64)>,
+    /// Grips: จุดจับที่กำลังลาก / ที่เมาส์ชี้อยู่ (id วัตถุ, index) และลากจนวัตถุเปลี่ยนแล้วหรือยัง
+    pub grip_drag: Cell<Option<(u64, usize)>>,
+    pub grip_hover: Cell<Option<(u64, usize)>>,
+    pub grip_moved: Cell<bool>,
     /// คำขอพิมพ์ที่รอลากกรอบ: (กระดาษ, แนวนอน?, สเกล, ขาวดำ?)
     pub print_req: Cell<Option<(usize, bool, usize, bool)>>,
     #[template_child]

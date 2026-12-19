@@ -9,6 +9,7 @@ A simple 2D CAD application for Linux, built with GTK4 and libadwaita. A Windows
 ## Features
 
 - Draw lines, circles, 3-point arcs, polylines, rectangles, ellipses and dimensions (linear, radius, diameter, angular; see [Dimensions](#dimensions))
+- Grips: drag the small squares on selected objects to change them directly (ends, centres, radius, dimension text)
 - Dimension style: arrowhead (filled, open, tick, dot), arrow size, text height and the number above or in the line, one style for the whole drawing and saved in the DXF
 - Object snap: endpoint, midpoint, center, quadrant, intersection, perpendicular, tangent and nearest, each toggleable from the snap settings dock
 - Grid snapping with adaptive LOD grid (snaps to every minor grid step)
@@ -337,6 +338,22 @@ Radius, diameter and angular keep going until `Esc`. A dimension is one object: 
 
 The style is saved in the DXF (DIMSTYLE table) and read back from files saved by Drafting. Files from other programs keep Drafting's default style, because their values are often in other units.
 
+## Grips
+
+Select objects and small squares appear on them. Click one and drag; it follows the snap points, and `Esc` while dragging puts the object back. Releasing the mouse ends the edit, and Undo takes it back in one step.
+
+| Object | Grips |
+|--------|-------|
+| Line | both ends (stretch), middle (move) |
+| Circle | centre (move), four points on the circle (change the radius) |
+| Arc | centre (move), both ends (change the angle), middle (change the radius) |
+| Polyline | every vertex |
+| Text, block | the insertion point |
+| Linear dimension | both points, and the middle of the dimension line (the distance from the object) |
+| Radius, diameter, angular dimension | every point; the text point moves the number and the arrow without changing the measured value |
+
+Grips are not shown for hatches and fills, for objects on hidden or locked layers, or when more than 100 objects are selected.
+
 ## Match Properties
 
 Type `ma` (or press Match in the Selected objects row of the Layers panel), click the object to copy from, then click the objects to change. It copies the layer, colour, line weight and linetype, works on blocks too, and keeps going until `Esc`. Each change can be undone.
@@ -392,7 +409,7 @@ Open the panel with the layers button in the right dock (or type `la`).
 - MText formatting (bold, italic, colors, mixed sizes) is dropped; only plain text is kept.
 - Blocks are limited to one file: there is no block library, no way to redefine a block, and no Wblock. Inserts with different X/Y scale and MINSERT arrays are exploded when a file is opened.
 - Dimensions from a file are plain lines and text, not editable dimensions.
-- The dimension style is one for the whole drawing; a single dimension can't have its own, and its number can't be dragged to another place yet.
+- The dimension style is one for the whole drawing; a single dimension can't have its own.
 - Block attributes (ATTRIB) are not shown.
 - DWG files can be opened but not saved; use Save As to write a DXF.
 - Linetypes that contain text or shapes are drawn as plain dashes.

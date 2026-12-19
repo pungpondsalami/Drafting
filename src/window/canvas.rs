@@ -447,8 +447,32 @@ impl DraftingWindow {
                     }
 
                     if obj.imp().current_mode.get() == DrawingMode::Select {
+                        if let Some((gid, gi)) = obj.imp().grip_drag.get() {
+                            // กำลังลากจุดจับ: ตามจุด snap (ไม่นับวัตถุที่เลือกเอง)
+                            let pressed = controller
+                                .current_event_state()
+                                .contains(gdk::ModifierType::BUTTON1_MASK);
+                            if pressed {
+                                let (wx, wy) = d.camera.screen_to_world(x, y);
+                                let (tx, ty, _) = d.get_input_snap_ex(
+                                    wx,
+                                    wy,
+                                    obj.imp().snap_enabled.get(),
+                                    &obj.imp().snap_settings.get(),
+                                    true,
+                                );
+                                if d.drag_grip(gid, gi, Point { x: tx, y: ty }) {
+                                    obj.imp().grip_moved.set(true);
+                                }
+                            }
+                            canvas.queue_draw();
+                            return;
+                        }
                         let (wx, wy) = d.camera.screen_to_world(x, y);
                         d.hover_at(wx, wy);
+                        obj.imp()
+                            .grip_hover
+                            .set(d.grip_at(wx, wy, 7.0 / d.camera.scale).map(|g| (g.id, g.index)));
 
                         if let Some((sx, sy)) = obj.imp().drag_start.get() {
                             let dist = ((x - sx).powi(2) + (y - sy).powi(2)).sqrt();
@@ -559,6 +583,16 @@ impl DraftingWindow {
                             imp.drag_start.set(Some((x, y)));
                             imp.drag_world.set(Some((_wx, _wy)));
                             imp.is_dragging.set(false);
+
+                            // Grips: กดโดนจุดจับของวัตถุที่เลือก → ลากแก้วัตถุนั้นโดยตรง
+                            if let Some(g) = d.grip_at(_wx, _wy, 7.0 / d.camera.scale) {
+                                d.checkpoint();
+                                imp.grip_drag.set(Some((g.id, g.index)));
+                                imp.grip_moved.set(false);
+                                imp.drag_start.set(None);
+                                canvas.queue_draw();
+                                return;
+                            }
 
                             let hit_selected = d
                                 .hovered_id
@@ -1239,6 +1273,23 @@ impl DraftingWindow {
                 let imp = obj.imp();
                 imp.is_mouse_pressed.set(false);
                 if imp.space_pan.replace(false) {
+                    return;
+                }
+
+                // Grips: ปล่อยจุดจับ = จบการลาก (แค่คลิกโดยไม่ลาก → ทิ้ง checkpoint)
+                if imp.grip_drag.take().is_some() {
+                    let pages = imp.pages.borrow();
+                    if let Some(d_ref) = pages.get(&page) {
+                        let mut d = d_ref.borrow_mut();
+                        if !imp.grip_moved.get() {
+                            d.discard_last_checkpoint();
+                        }
+                        d.finish_move();
+                    }
+                    imp.grip_moved.set(false);
+                    imp.drag_start.set(None);
+                    imp.is_dragging.set(false);
+                    page.child().queue_draw();
                     return;
                 }
 

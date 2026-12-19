@@ -357,6 +357,17 @@ impl DraftingWindow {
     /// ยกเลิกสิ่งที่ค้างอยู่แล้วกลับ Select (Esc = deselect ด้วย, ปุ่ม Select = ไม่ deselect)
     pub fn cancel_action(&self, deselect: bool) {
         let imp = self.imp();
+        // กำลังลากจุดจับ: Esc ยกเลิกแค่การลาก (คืนรูปเดิม) ไม่ยกเลิกการเลือก
+        if imp.grip_drag.take().is_some() {
+            imp.grip_moved.set(false);
+            if let Some(page) = imp.tab_view.selected_page() {
+                if let Some(d_ref) = imp.pages.borrow().get(&page) {
+                    d_ref.borrow_mut().cancel_grip_drag();
+                }
+                page.child().queue_draw();
+            }
+            return;
+        }
         imp.start_pos.set(None);
         imp.pending_points.borrow_mut().clear();
         imp.offset_source.set(None);
