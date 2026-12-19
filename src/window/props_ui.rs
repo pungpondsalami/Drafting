@@ -40,7 +40,7 @@ impl DraftingWindow {
         ov.add_overlay(&rev);
 
         let btn = gtk::ToggleButton::builder()
-            .icon_name("document-properties-symbolic")
+            .icon_name("paper-wrench-symbolic")
             .tooltip_text("Properties (type: pr, Ctrl+1)")
             .build();
         if let Some(col) = imp.btn_layers.parent().and_then(|p| p.downcast::<gtk::Box>().ok()) {
