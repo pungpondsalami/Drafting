@@ -227,6 +227,8 @@ pub struct DraftingWindow {
     pub btn_layer_move: TemplateChild<gtk::Button>,
 
     pub current_mode: Cell<crate::engine::ToolMode>,
+    /// เครื่องมือล่าสุดที่ใช้ (ให้เมนูคลิกขวา Repeat)
+    pub last_tool: Cell<crate::engine::ToolMode>,
     pub mouse_pos: Cell<(f64, f64)>,
     pub start_pos: Cell<Option<(f64, f64)>>,
     pub snap_enabled: Cell<bool>,

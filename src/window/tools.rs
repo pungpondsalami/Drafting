@@ -191,6 +191,9 @@ impl DraftingWindow {
         }
         imp.zoom_prompt.set(false);
         imp.current_mode.set(mode);
+        if mode != DrawingMode::Select {
+            imp.last_tool.set(mode);
+        }
         imp.start_pos.set(None);
         imp.dimension_step.set(0);
         imp.pending_points.borrow_mut().clear();

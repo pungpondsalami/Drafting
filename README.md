@@ -369,7 +369,7 @@ Type `ma` (or press Match in the Selected objects row of the Layers panel), clic
 
 ## Right-click menu
 
-In Select mode, right-click the canvas. On an object (it gets selected if it wasn't) the menu has Move, Copy, Rotate, Scale, Mirror, Properties, Match properties, Explode (for polylines, splines and blocks), Make block, Cut, Copy to clipboard and Delete. On empty space it has Paste, Select all, Undo, Redo, Zoom to fit and Properties. The items run the same commands as the command bar. While another tool is active, right-click does nothing, and it is off in a layout.
+Right-click the canvas. In Select mode, on an object (it gets selected if it wasn't) the menu has Move, Copy, Rotate, Scale, Mirror, Properties, Match properties, Explode (for polylines, splines and blocks), Make block, Cut, Copy to clipboard and Delete. On empty space it has Paste, Select all, Undo, Redo, Zoom to fit and Properties. The first item in both is Repeat followed by the last tool you used. While a tool is active the menu has Cancel (the same as `Esc`), and while drawing a polyline or spline it also has Enter (finish), Close and Undo last point. The items run the same commands as the command bar. The menu is off in a layout.
 
 ## Properties
 
