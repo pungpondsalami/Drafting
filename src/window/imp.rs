@@ -357,9 +357,19 @@ impl ObjectImpl for DraftingWindow {
         }
 
         // ตั้งค่าเริ่มต้น
-        self.snap_enabled.set(true);
+        let st = crate::settings::get();
+        self.snap_enabled.set(st.snap_on);
         self.cursor_size.set(5.0);
-        self.btn_snap.set_active(true);
+        self.btn_snap.set_active(st.snap_on);
+        self.chk_snap_endpoint.set_active(st.snap_endpoint);
+        self.chk_snap_midpoint.set_active(st.snap_midpoint);
+        self.chk_snap_center.set_active(st.snap_center);
+        self.chk_snap_quadrant.set_active(st.snap_quadrant);
+        self.chk_snap_intersection.set_active(st.snap_intersection);
+        self.chk_snap_perp.set_active(st.snap_perp);
+        self.chk_snap_tangent.set_active(st.snap_tangent);
+        self.chk_snap_nearest.set_active(st.snap_nearest);
+        obj.sync_snap_settings();
         self.btn_snap_menu.connect_toggled(|b| {
             b.set_icon_name(if b.is_active() { "pan-start-symbolic" } else { "pan-end-symbolic" });
         });
@@ -463,6 +473,11 @@ impl ObjectImpl for DraftingWindow {
                 }
                 // โหมด Layout: ปุ่มอักษรเดี่ยว (คีย์ลัดเครื่องมือ) ต้องไม่ไปทำงานกับแบบที่ซ่อนอยู่
                 if obj.layout_mode() && !typing && !is_ctrl && key.to_unicode().is_some() {
+                    return glib::Propagation::Stop;
+                }
+
+                // Esc ในช่องของแผง Properties: แค่ออกจากช่อง ไม่เลิกเลือกวัตถุ
+                if key == gdk::Key::Escape && obj.props_escape() {
                     return glib::Propagation::Stop;
                 }
 
@@ -1545,6 +1560,7 @@ impl ObjectImpl for DraftingWindow {
 
         // เซฟสำรองทุก 2 นาที + ถามกู้คืนถ้าครั้งก่อนปิดผิดปกติ
         obj.start_autosave();
+        crate::preferences::startup_update_check(obj.upcast_ref());
         glib::timeout_add_local_once(
             std::time::Duration::from_millis(600),
             glib::clone!(

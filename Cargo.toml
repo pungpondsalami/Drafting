@@ -14,6 +14,7 @@ gtk = { version = "0.11", package = "gtk4", features = ["gnome_49"] }
 acadrust = { workspace = true }
 drafting-core = { path = "crates/drafting-core" }
 pangocairo = "0.22"
+ureq = { version = "2", default-features = false, features = ["tls"] }
 
 [dependencies.adw]
 package = "libadwaita"

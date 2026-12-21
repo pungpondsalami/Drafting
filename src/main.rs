@@ -22,6 +22,8 @@ mod application;
 mod config;
 mod window;
 mod renderer;
+mod preferences;
+mod settings;
 mod theme;
 
 // core แยกเป็น crate drafting-core แล้ว; re-export ไว้ให้ `crate::engine` ฯลฯ ยังใช้ได้เหมือนเดิม

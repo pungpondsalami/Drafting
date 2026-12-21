@@ -769,13 +769,32 @@ impl DraftingWindow {
         ));
 
         // ---------- ซูม ----------
-        let scroll = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
+        // ทัชแพด (หน่วยพิกเซล): สองนิ้ว = เลื่อนกระดาษ, Ctrl+scroll หรือ pinch = ซูม
+        // ล้อเมาส์: ซูมเป็นขั้นเหมือนเดิม
+        let scroll = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::BOTH_AXES);
+        let vp_acc: Rc<Cell<f64>> = Rc::new(Cell::new(0.0));
         scroll.connect_scroll(glib::clone!(
             #[strong]
             t,
             #[strong]
             ui,
-            move |_, _dx, dy| {
+            #[strong]
+            vp_acc,
+            move |ctrl, dx, dy| {
+                let touchpad = ctrl.unit() == gdk::ScrollUnit::Surface;
+                let ctrl_down = ctrl.current_event_state().contains(gdk::ModifierType::CONTROL_MASK);
+                if !touchpad && dy == 0.0 {
+                    return glib::Propagation::Proceed; // ล้อเอียงของเมาส์
+                }
+                if touchpad && !ctrl_down {
+                    const PAN_GAIN: f64 = 1.5;
+                    let mut tb = t.borrow_mut();
+                    tb.zt = tb.view.z; // หยุดซูมนุ่มที่ค้างอยู่
+                    tb.view.ox -= dx * PAN_GAIN;
+                    tb.view.oy -= dy * PAN_GAIN;
+                    tb.redraw();
+                    return glib::Propagation::Stop;
+                }
                 {
                     let mut tb = t.borrow_mut();
                     let (mx, my) = tb.mouse;
@@ -790,7 +809,21 @@ impl DraftingWindow {
                             Some(a) if a.idx == i && a.matches(&tb.vps[i]) => a.cur_n(),
                             _ => n,
                         };
-                        tb.vps[i].set_scale(step_scale(n, if dy < 0.0 { -1 } else { 1 }));
+                        // ทัชแพดส่งอีเวนต์ถี่มาก: สะสมจนครบระยะแล้วค่อยเปลี่ยนสเกลหนึ่งขั้น
+                        let dir = if touchpad {
+                            vp_acc.set(vp_acc.get() + dy);
+                            if vp_acc.get().abs() < 40.0 {
+                                return glib::Propagation::Stop;
+                            }
+                            let d = if vp_acc.get() < 0.0 { -1 } else { 1 };
+                            vp_acc.set(0.0);
+                            d
+                        } else if dy < 0.0 {
+                            -1
+                        } else {
+                            1
+                        };
+                        tb.vps[i].set_scale(step_scale(n, dir));
                         let v = tb.vps[i];
                         if (v.n - n).abs() > 1e-9 {
                             tb.vpa = Some(VpAnim {
@@ -810,7 +843,13 @@ impl DraftingWindow {
                         } else {
                             tb.zanchor = ((mx, my), tb.view.to_paper(mx, my));
                         }
-                        let k = if dy < 0.0 { 1.2 } else { 1.0 / 1.2 };
+                        let k = if touchpad {
+                            (-dy * 0.02).exp()
+                        } else if dy < 0.0 {
+                            1.2
+                        } else {
+                            1.0 / 1.2
+                        };
                         tb.zt = (tb.zt * k).clamp(0.05, 200.0);
                     }
                     ui.sync(&tb);
@@ -820,6 +859,42 @@ impl DraftingWindow {
             }
         ));
         canvas.add_controller(scroll);
+
+        // ทัชแพด: pinch ซูมกระดาษรอบจุดกึ่งกลางนิ้ว
+        let pinch = gtk::GestureZoom::new();
+        let pinch_base: Rc<Cell<f64>> = Rc::new(Cell::new(1.0));
+        pinch.connect_begin(glib::clone!(
+            #[strong]
+            t,
+            #[strong]
+            pinch_base,
+            move |_, _| {
+                let mut tb = t.borrow_mut();
+                tb.zt = tb.view.z;
+                pinch_base.set(tb.view.z);
+            }
+        ));
+        pinch.connect_scale_changed(glib::clone!(
+            #[strong]
+            t,
+            #[strong]
+            ui,
+            #[strong]
+            pinch_base,
+            move |g, scale| {
+                let Some((sx, sy)) = g.bounding_box_center() else { return };
+                let mut tb = t.borrow_mut();
+                let (px, py) = tb.view.to_paper(sx, sy);
+                let z = (pinch_base.get() * scale).clamp(0.05, 200.0);
+                tb.view.z = z;
+                tb.view.ox = sx - px * z;
+                tb.view.oy = sy - py * z;
+                tb.zt = z;
+                ui.sync(&tb);
+                tb.redraw();
+            }
+        ));
+        canvas.add_controller(pinch);
 
         // tick: เลื่อน z เข้าหาเป้าหมายแบบ exponential (~120 ms) แล้วหยุดเมื่อถึง
         let last_us = Cell::new(0i64);
@@ -1291,7 +1366,7 @@ impl DraftingWindow {
     fn ensure_backdrop(&self, t: &Rc<RefCell<LayoutTab>>) {
         let (src, have, pending, on) = {
             let tb = t.borrow();
-            (tb.src.upgrade(), tb.bd_key, tb.bd_pending, tb.bd_on)
+            (tb.src.upgrade(), tb.bd_key, tb.bd_pending, tb.bd_on && crate::settings::get().layout_backdrop)
         };
         if pending || !on {
             return;
@@ -1370,7 +1445,7 @@ impl DraftingWindow {
         let v = t.view;
         let (x0, y0) = v.to_screen(0.0, 0.0);
         // ฉากหลัง: ภาพเบลอของแบบ ขยาย/ขยับตามกระดาษแค่ ~35% เพื่อให้ดูมีมิติ
-        if t.bd_on {
+        if t.bd_on && crate::settings::get().layout_backdrop {
             if let Some(bd) = &t.bd {
                 let (bw, bh) = (bd.width() as f64, bd.height() as f64);
                 let (z0, c0x, c0y) = t.bd_ref;

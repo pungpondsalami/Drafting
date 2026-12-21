@@ -61,6 +61,16 @@ fn path() -> std::path::PathBuf {
     glib::user_config_dir().join("drafting").join("theme")
 }
 
+pub fn current() -> String {
+    load()
+}
+
+/// เปลี่ยนธีมและบันทึก ("system" | "light" | "dark")
+pub fn set(key: &str) {
+    save(key);
+    apply(key);
+}
+
 fn load() -> String {
     match std::fs::read_to_string(path()).map(|s| s.trim().to_string()).as_deref() {
         Ok("system") => "system".into(),
@@ -242,6 +252,7 @@ pub fn attach_menu(root: &gtk::Widget) {
     let sec1 = gtk::gio::Menu::new();
     sec1.append_item(&item);
     let sec2 = gtk::gio::Menu::new();
+    sec2.append(Some("_Preferences"), Some("app.preferences"));
     sec2.append(Some("_About Drafting"), Some("app.about"));
     let menu = gtk::gio::Menu::new();
     menu.append_section(None, &sec1);

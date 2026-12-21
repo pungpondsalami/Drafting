@@ -13,6 +13,7 @@ pub mod hatch;
 pub mod layout;
 pub mod linestyle;
 pub mod nurbs;
+pub mod update;
 pub mod print;
 pub mod spatial;
 pub mod text;

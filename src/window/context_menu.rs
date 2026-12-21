@@ -1,6 +1,6 @@
 //! เมนูคลิกขวาบน canvas
 //! - โหมด Select: เมนูของวัตถุที่เลือก / ของที่ว่าง (มี Repeat เครื่องมือล่าสุดเป็นรายการแรก)
-//! - ระหว่างใช้เครื่องมือ: Enter / Close / Undo last point (polyline, spline) และ Cancel
+//! - ระหว่างใช้เครื่องมือ: ไม่มีเมนู คลิกขวา = Enter (จบ polyline/spline หรือจบเครื่องมือ)
 //! ทุกรายการสั่งผ่านแถบคำสั่งหรือฟังก์ชันเดียวกับคีย์ลัด จึงทำงานเหมือนกด/พิมพ์เอง
 use super::*;
 
@@ -97,7 +97,7 @@ impl DraftingWindow {
         }
         let mode = imp.current_mode.get();
         if mode != DrawingMode::Select {
-            self.show_tool_menu(canvas, x, y, mode);
+            self.tool_right_click(mode);
             return;
         }
         // คลิกขวาบนวัตถุที่ยังไม่ได้เลือก = เลือกชิ้นนั้น (แทนที่การเลือกเดิม)
@@ -151,56 +151,18 @@ impl DraftingWindow {
         pop.popup();
     }
 
-    /// เมนูระหว่างใช้เครื่องมือ: จบ/ปิด/ย้อนจุดของ polyline กับ spline และยกเลิก
-    fn show_tool_menu(&self, canvas: &gtk::DrawingArea, x: f64, y: f64, mode: DrawingMode) {
+    /// คลิกขวาระหว่างใช้เครื่องมือ = Enter แบบ AutoCAD: จบ polyline/spline ที่มีจุดแล้ว
+    /// นอกนั้นจบเครื่องมือ (เหมือน Esc แต่คงการเลือกไว้)
+    fn tool_right_click(&self, mode: DrawingMode) {
         let imp = self.imp();
         if matches!(mode, DrawingMode::Move | DrawingMode::PrintWindow) {
             return;
         }
-        let (pop, col) = self.menu_popover(canvas, x, y);
         let pending = imp.pending_points.borrow().len();
-        let multi = matches!(mode, DrawingMode::Polyline | DrawingMode::Spline);
-        if multi && pending > 0 {
-            if mode == DrawingMode::Polyline {
-                self.menu_item(&pop, &col, "Enter", "Enter", |w| w.finish_polyline());
-            } else {
-                self.menu_item(&pop, &col, "Enter", "Enter", |w| w.finish_spline());
-            }
-            if pending >= 3 {
-                self.menu_item(&pop, &col, "Close", "", move |w| w.close_pending(mode));
-            }
-            self.menu_item(&pop, &col, "Undo last point", "", |w| {
-                w.imp().pending_points.borrow_mut().pop();
-                if let Some(page) = w.imp().tab_view.selected_page() {
-                    page.child().queue_draw();
-                }
-            });
-            Self::menu_sep(&col);
-        }
-        let done = matches!(mode, DrawingMode::InsertAt | DrawingMode::MatchProp);
-        self.menu_item(&pop, &col, if done { "Done" } else { "Cancel" }, "Esc", |w| w.cancel_action(true));
-        pop.popup();
-    }
-
-    /// ปิด polyline/spline ที่กำลังวาดอยู่ (จุด ≥ 3) แล้วจบ
-    fn close_pending(&self, mode: DrawingMode) {
-        let imp = self.imp();
         match mode {
-            DrawingMode::Polyline => {
-                let points: Vec<Point> = imp.pending_points.borrow_mut().drain(..).collect();
-                if points.len() >= 3 {
-                    self.with_engine(|d| {
-                        d.checkpoint();
-                        d.push_new(ElementData::Polyline { points, closed: true });
-                    });
-                }
-            }
-            DrawingMode::Spline => {
-                let was = imp.spline_closed.replace(true);
-                self.finish_spline();
-                imp.spline_closed.set(was);
-            }
-            _ => {}
+            DrawingMode::Polyline if pending > 0 => self.finish_polyline(),
+            DrawingMode::Spline if pending > 0 => self.finish_spline(),
+            _ => self.cancel_action(false),
         }
     }
 

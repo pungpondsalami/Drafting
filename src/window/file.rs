@@ -2,7 +2,7 @@
 use super::*;
 
 impl DraftingWindow {
-    /// เซฟสำรองแท็บที่มีงานค้าง (เขียนไฟล์แยก ไม่แตะไฟล์จริง) เรียกทุก AUTOSAVE_SECS วินาที
+    /// เซฟสำรองแท็บที่มีงานค้าง (เขียนไฟล์แยก ไม่แตะไฟล์จริง) เรียกตามช่วงเวลาใน settings
     pub(super) fn autosave_tick(&self) {
         let imp = self.imp();
         let dir = autosave_dir();
@@ -58,15 +58,25 @@ impl DraftingWindow {
     }
 
     pub(super) fn start_autosave(&self) {
+        let elapsed = std::rc::Rc::new(std::cell::Cell::new(0u32));
         glib::timeout_add_seconds_local(
-            AUTOSAVE_SECS,
+            AUTOSAVE_POLL,
             glib::clone!(
                 #[weak(rename_to = obj)]
                 self,
                 #[upgrade_or]
                 glib::ControlFlow::Break,
                 move || {
-                    obj.autosave_tick();
+                    let st = crate::settings::get();
+                    if !st.autosave {
+                        elapsed.set(0);
+                    } else {
+                        elapsed.set(elapsed.get() + AUTOSAVE_POLL);
+                        if elapsed.get() >= st.autosave_secs {
+                            elapsed.set(0);
+                            obj.autosave_tick();
+                        }
+                    }
                     glib::ControlFlow::Continue
                 }
             ),
@@ -510,7 +520,8 @@ impl DraftingWindow {
     }
 }
 
-pub(super) const AUTOSAVE_SECS: u32 = 120;
+/// timer ตรวจทุก 5 วินาที; ช่วงเวลาจริง/เปิดปิดอ่านจาก settings (เปลี่ยนแล้วมีผลทันที)
+const AUTOSAVE_POLL: u32 = 5;
 
 pub(super) fn autosave_dir() -> PathBuf {
     glib::user_data_dir().join("drafting").join("autosave")

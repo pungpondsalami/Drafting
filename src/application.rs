@@ -44,6 +44,7 @@ mod imp {
             let obj = self.obj();
             obj.setup_gactions();
             obj.set_accels_for_action("app.quit", &["<control>q"]);
+            obj.set_accels_for_action("app.preferences", &["<control>comma"]);
         }
     }
 
@@ -208,7 +209,14 @@ impl DraftingApplication {
         let about_action = gio::ActionEntry::builder("about")
             .activate(move |app: &Self, _, _| app.show_about())
             .build();
-        self.add_action_entries([quit_action, about_action]);
+        let prefs_action = gio::ActionEntry::builder("preferences")
+            .activate(move |app: &Self, _, _| {
+                if let Some(w) = app.active_window() {
+                    crate::preferences::present(&w);
+                }
+            })
+            .build();
+        self.add_action_entries([quit_action, about_action, prefs_action]);
     }
 
     fn show_about(&self) {

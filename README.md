@@ -140,10 +140,20 @@ cargo build
 cargo run
 ```
 
+## Preferences
+
+Open with **☰ → Preferences** or `Ctrl+,`. Settings are saved in `~/.config/drafting/settings.ini` (inside the Flatpak: `~/.var/app/com.pungpondsalami.drafting/config/drafting/settings.ini`).
+
+- **Appearance**: theme (system / light / dark) and the blurred Layout backdrop on or off.
+- **Autosave**: on/off and the interval (15 s to 5 min). Takes effect immediately.
+- **Snap on startup**: whether snap is on, and which object snap modes are on, when Drafting starts.
+- **Updates**: *Check now* asks GitHub Releases whether a newer version exists and links to the release page. *Check on startup* does the same silently, at most once a day (off by default). Drafting never downloads or installs anything itself; update through Software/Bazaar (Flatpak), snapd (Snap) or the installer (Windows).
+
 ## Keyboard Shortcuts
 
 | Key | Action |
 |---|---|
+| `Ctrl+,` | Preferences |
 | `L` | Line tool |
 | `C` | Circle tool |
 | `A` | 3-point arc tool |
@@ -246,7 +256,7 @@ A **Layout** is a sheet of paper that looks into your drawing through one or mor
 - **New Viewport**, then drag a rectangle on the sheet. The viewport shows what the Model is showing right now, at the nearest standard scale that fits it. So the quick way to place an area is: zoom the Model to the part you want, switch to the layout, and drag the frame.
 - Click a viewport to select it. Drag it to move it; drag its bottom-right square to resize it (the contents stay where they are on the sheet).
 - **Scale** sets 1:1 up to 1:1000, or 10:1 to 2:1 for enlarged details. **From Drawing View** refills the selected viewport from the Model's current view.
-- **Edit Inside** lets you drag inside a viewport to pan the drawing, and scroll to step the scale. With it off, scroll zooms the sheet and the middle button pans the sheet. **Fit** (or `Ctrl+F`) shows the whole sheet.
+- **Edit Inside** lets you drag inside a viewport to pan the drawing, and scroll to step the scale. With it off, scroll zooms the sheet and the middle button pans the sheet. **Fit** (or `Ctrl+F`) shows the whole sheet. On a touchpad the sheet works like the model view: two-finger scroll pans, `Ctrl` + scroll or a pinch zooms (and steps the viewport scale when the pointer is over the selected viewport).
 - `Delete` removes the selected viewport, `Esc` cancels or deselects.
 - **Print…** (or `Ctrl+P`) prints the sheet at its real size; the **Lines** box chooses layer colours or all black.
 - `Ctrl+V` in a layout pastes what you copied from the drawing onto the sheet, centred at the pointer, at 1:1 (1 mm in the drawing = 1 mm on paper). Use it for title blocks, notes and frames. Click a pasted group to select it, drag to move it, drag the square at its bottom-right corner to scale it (or use **Scale Objects…** to type a factor), `Delete` removes it. `Ctrl+C` on a selected group or viewport copies it; pasting a viewport makes another one. Things on the sheet are saved in the DXF too, but come back as separate objects (not groups).
@@ -259,7 +269,7 @@ Viewports follow the drawing live, so edits show up right away. Only plan-view v
 
 ## Autosave and recovery
 
-Every 2 minutes Drafting writes a backup of each tab that has unsaved changes. Your real file is never touched by the backup; it is only replaced when you save. The backup is deleted when you save or discard the tab. If Drafting closed unexpectedly, the next start asks whether to recover the backed-up drawings; recovered tabs keep their name and file path and count as unsaved.
+Every 2 minutes (configurable, or off, in Preferences) Drafting writes a backup of each tab that has unsaved changes. Your real file is never touched by the backup; it is only replaced when you save. The backup is deleted when you save or discard the tab. If Drafting closed unexpectedly, the next start asks whether to recover the backed-up drawings; recovered tabs keep their name and file path and count as unsaved.
 
 Backups are kept in `~/.local/share/drafting/autosave` (inside the Flatpak: `~/.var/app/com.pungpondsalami.drafting/data/drafting/autosave`). Objects of types Drafting can't open are not in the backup, the same as when saving.
 
@@ -369,11 +379,11 @@ Type `ma` (or press Match in the Selected objects row of the Layers panel), clic
 
 ## Right-click menu
 
-Right-click the canvas. In Select mode, on an object (it gets selected if it wasn't) the menu has Move, Copy, Rotate, Scale, Mirror, Properties, Match properties, Explode (for polylines, splines and blocks), Make block, Cut, Copy to clipboard and Delete. On empty space it has Paste, Select all, Undo, Redo, Zoom to fit and Properties. The first item in both is Repeat followed by the last tool you used. While a tool is active the menu has Cancel (the same as `Esc`), and while drawing a polyline or spline it also has Enter (finish), Close and Undo last point. The items run the same commands as the command bar. The menu is off in a layout.
+Right-click the canvas. In Select mode, on an object (it gets selected if it wasn't) the menu has Move, Copy, Rotate, Scale, Mirror, Properties, Match properties, Explode (for polylines, splines and blocks), Make block, Cut, Copy to clipboard and Delete. On empty space it has Paste, Select all, Undo, Redo, Zoom to fit and Properties. The first item in both is Repeat followed by the last tool you used. While a tool is active, right-click works like `Enter` in AutoCAD: it finishes the polyline or spline you are drawing, and otherwise ends the tool (the selection is kept, unlike `Esc`). The items run the same commands as the command bar. The menu is off in a layout.
 
 ## Properties
 
-Select one object and open the Properties panel (the button under Layers in the right dock, `Ctrl` + `1`, or `pr`). It lists the object's own values and you edit them by typing a number and pressing `Enter` (or `Tab`): the start and end points, length and angle of a line, the centre and radius or diameter of a circle, the angles of an arc, the position, height, rotation and content of a text (write `\n` for a new line), the position, scale, rotation and mirror of a block, whether a polyline is closed, and the offset of a dimension. Length, area and similar values are shown read-only. The panel follows the object while you drag it or its grips. Layer, colour, line weight and linetype are in the Selected objects row of the Layers panel. With several objects selected the panel only shows how many. Each edit is one Undo step, and objects on a locked layer can't be edited.
+Select one object and open the Properties panel (the button under Layers in the right dock, `Ctrl` + `1`, or `pr`). It lists the object's own values and you edit them by typing a number and pressing `Enter` (or `Tab`): the start and end points, length and angle of a line, the centre and radius or diameter of a circle, the angles of an arc, the position, height, rotation and content of a text (write `\n` for a new line), the position, scale, rotation and mirror of a block, whether a polyline is closed, and the offset of a dimension. Length, area and similar values are shown read-only. The panel follows the object while you drag it or its grips. Layer, colour, line weight and linetype are in the Selected objects row of the Layers panel. With several objects selected the panel only shows how many. Each edit is one Undo step, and objects on a locked layer can't be edited. `Esc` in a field drops what you typed and returns to the canvas without deselecting.
 
 The Properties and Layers panels share the same spot, so opening one closes the other.
 

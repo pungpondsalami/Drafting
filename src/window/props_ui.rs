@@ -83,6 +83,22 @@ impl DraftingWindow {
         *imp.props_body.borrow_mut() = Some(body);
     }
 
+    /// Esc ขณะพิมพ์ในช่องของแผง: ทิ้งค่าที่ยังไม่ยืนยัน คืนโฟกัสให้ canvas และไม่เลิกเลือกวัตถุ
+    /// คืน true ถ้าจัดการแล้ว
+    pub(super) fn props_escape(&self) -> bool {
+        let imp = self.imp();
+        let Some(rev) = imp.props_rev.borrow().clone() else { return false };
+        let inside = gtk::prelude::RootExt::focus(self).is_some_and(|f| f.is_ancestor(&rev));
+        if !inside {
+            return false;
+        }
+        imp.props_sig.borrow_mut().0 = 0; // สร้างแถวใหม่ ค่ากลับเป็นของจริง
+        if let Some(page) = imp.tab_view.selected_page() {
+            page.child().grab_focus();
+        }
+        true
+    }
+
     pub(super) fn toggle_props(&self) {
         if let Some(b) = self.imp().props_btn.borrow().as_ref() {
             b.set_active(!b.is_active());
